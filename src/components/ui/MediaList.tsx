@@ -1,5 +1,12 @@
 import { FlashList, type FlashListProps } from '@shopify/flash-list';
-import { useCallback, useMemo, useState, type ReactElement } from 'react';
+import {
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    type ReactElement,
+} from 'react';
 import {
     RefreshControl,
     StyleSheet,
@@ -94,11 +101,22 @@ interface MediaListProps<T> {
      */
     locateCurrent?: boolean;
     /**
+     * 切歌自动跟随：当前曲换人且不在可视区时自动滚过去（配合 `locateKey`）。
+     * 与 `locateCurrent` 独立：只在歌单/集合详情这类「整表已加载」的曲目列表开；
+     * 打开时若同时需要浮标按钮，两个 prop 一起传
+     */
+    followCurrent?: boolean;
+    /**
      * 要定位到的那一项的 key（本仓即当前曲的 mediaKey）；null = 当前无可定位项
      *
      * 由调用方传入而非本组件读播放器：components 是纯 UI 层，不能 import core
      */
     locateKey?: string | null;
+    /**
+     * 回顶信号：数值变化时列表平滑滚回顶部（配合长按标题之类的入口）。
+     * 只在变化时滚，初始值不触发
+     */
+    scrollToTopSignal?: number;
 }
 
 /**
@@ -137,7 +155,9 @@ export function MediaList<T>({
     maintainVisibleContentPosition = true,
     keyboardShouldPersistTaps,
     locateCurrent = false,
+    followCurrent = false,
     locateKey = null,
+    scrollToTopSignal,
 }: MediaListProps<T>) {
     const colors = useColors();
     const t = useT();
@@ -187,19 +207,35 @@ export function MediaList<T>({
         setMeasuredWidth(prev => (prev === next ? prev : next));
     }, []);
 
+    // 侧栏/浮标/跟随任一需要才接可视性追踪；buttonsOnly 的浮标由下方 locateCurrent 分支决定
+    const tracksCurrent = locateCurrent || followCurrent;
     const locate = useLocateCurrent({
-        enabled: locateCurrent,
+        enabled: tracksCurrent,
+        follow: followCurrent,
         data,
         keyExtractor,
         targetKey: locateKey,
     });
 
+    // 回顶信号：长按标题 → 滚回顶部。只在值变化时触发，初值不滚
+    const lastTopSignalRef = useRef(scrollToTopSignal);
+    useEffect(() => {
+        if (
+            scrollToTopSignal === undefined ||
+            lastTopSignalRef.current === scrollToTopSignal
+        ) {
+            return;
+        }
+        lastTopSignalRef.current = scrollToTopSignal;
+        locate.listRef.current?.scrollToTop({ animated: true });
+    }, [scrollToTopSignal, locate.listRef]);
+
     // 始终挂载列表：首屏加载 / 空态都经 ListEmptyComponent，保证 header 常在、空结果仍可下拉刷新
     const isEmpty = data.length === 0;
     const list = (
         <AnimatedFlashList
-            ref={locateCurrent ? locate.listRef : undefined}
-            {...(locateCurrent ? locate.listProps : null)}
+            ref={locate.listRef}
+            {...(tracksCurrent ? locate.listProps : null)}
             data={data}
             renderItem={renderConstrained}
             keyExtractor={keyExtractor}

@@ -59,6 +59,7 @@ export function CompletedDownloadPane({
     return (
         <MediaList
             locateCurrent
+            followCurrent
             locateKey={currentKey}
             data={completed}
             keyExtractor={keyOf}

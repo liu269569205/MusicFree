@@ -570,7 +570,8 @@
         "batchManage": "Batch manage",
         "emptyTitle": "No songs yet",
         "a11y": {
-            "star": "Save"
+            "star": "Save",
+            "longPressTitleToTop": "Long-press the title to go back to the top"
         }
     },
     "playAllBar": {

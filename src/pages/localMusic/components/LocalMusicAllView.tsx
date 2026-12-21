@@ -122,6 +122,7 @@ export function LocalMusicAllView() {
     return (
         <MediaList
             locateCurrent
+            followCurrent
             locateKey={currentKey}
             inPane={inPane}
             data={musicList}

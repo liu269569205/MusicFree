@@ -39,6 +39,8 @@ interface CollectionHeaderProps {
     star?: CollectionStarCapability;
     /** 描述超两行时点整行 → 开描述面板 */
     onPressDescription(): void;
+    /** 长按标题 → 列表回到顶部；不传则标题不响应长按 */
+    onTitleLongPress?: () => void;
 }
 
 /** 标题行右端的收藏切换：surface 圆底衬出可点，实心心形 + 主色 + toggle 读屏态共同表达「已收藏」（横屏侧栏复用） */
@@ -68,7 +70,9 @@ export function CollectionHeader({
     header,
     star,
     onPressDescription,
+    onTitleLongPress,
 }: CollectionHeaderProps) {
+    const t = useT();
     const colors = useColors();
     const hasThemedBackground = useHasBackgroundLayer();
     // 渐变终点＝页面自己画出的那一层（无背景=不透明底色，有背景=底色幕布），壁纸从末端无缝接上
@@ -156,14 +160,24 @@ export function CollectionHeader({
             ) : null}
             <View style={gutter ? [styles.body, gutter] : styles.body}>
                 <View style={styles.titleRow}>
-                    <Text
-                        size="2xl"
-                        weight="bold"
-                        numberOfLines={2}
+                    {/* 长按标题 → 列表回顶（横屏分屏歌单被滚远时不必手动一路滑回去） */}
+                    <Pressable
                         style={styles.title}
+                        delayLongPress={350}
+                        disabled={!onTitleLongPress}
+                        onLongPress={onTitleLongPress}
+                        accessibilityHint={
+                            onTitleLongPress
+                                ? t(
+                                      'musicCollectionDetail.a11y.longPressTitleToTop',
+                                  )
+                                : undefined
+                        }
                     >
-                        {title}
-                    </Text>
+                        <Text size="2xl" weight="bold" numberOfLines={2}>
+                            {title}
+                        </Text>
+                    </Pressable>
                     {star ? <StarButton star={star} /> : null}
                 </View>
                 {creator || details.length > 0 ? (

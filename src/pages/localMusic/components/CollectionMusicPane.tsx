@@ -147,6 +147,7 @@ export function CollectionMusicPane({
         <View style={styles.pane}>
             <MediaList
                 locateCurrent
+                followCurrent
                 locateKey={currentKey}
                 // key：换集合回到列表顶部，不继承上一个集合的滚动位
                 key={`${selected.view}:${selected.collectionKey}`}

@@ -67,11 +67,18 @@ export interface LocateCurrentHandle<T> {
  */
 export function useLocateCurrent<T>({
     enabled,
+    follow = false,
     data,
     keyExtractor,
     targetKey,
 }: {
     enabled: boolean;
+    /**
+     * 切歌自动跟随（需 enabled）：当前曲换人且不在可视区时，自动滚到它。
+     * 点歌不触发——被点的行本来就在可视区，「不在可视区」判据天然跳过，
+     * 不需要额外记「刚点过」的时间窗
+     */
+    follow?: boolean;
     data: readonly T[];
     keyExtractor: (item: T, index: number) => string;
     /** 要定位到的那一项的 key（本仓即当前曲的 mediaKey）；无则浮标不出现 */
@@ -123,6 +130,31 @@ export function useLocateCurrent<T>({
             isTargetOffscreen(currentIndex, visibleRange.current),
         );
     }, [enabled, currentIndex]);
+
+    // 切歌跟随：当前曲下标变化且新曲不在可视区 → 自动滚过去。
+    // 记 prev 下标而不是靠「effect 首次跳过」：首次拿到下标（null → 数字，数据到位/列表换
+    // 数据源）那一下不跟，进歌单不该被抢走滚动位置
+    const followedIndexRef = useRef<number | null>(null);
+    useEffect(() => {
+        if (!enabled || !follow) {
+            followedIndexRef.current = null;
+            return;
+        }
+        const prev = followedIndexRef.current;
+        followedIndexRef.current = currentIndex;
+        if (currentIndex === null || prev === null || prev === currentIndex) {
+            return;
+        }
+        // 可视区间还没上报（range=null）按「可见」算，宁可不滚
+        if (!isTargetOffscreen(currentIndex, visibleRange.current)) {
+            return;
+        }
+        listRef.current?.scrollToIndex({
+            index: currentIndex,
+            animated: true,
+            viewPosition: 0.5,
+        });
+    }, [enabled, follow, currentIndex]);
 
     /**
      * 起算停留计时；读屏开启时不计时（常驻），见下方 effect

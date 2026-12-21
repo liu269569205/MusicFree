@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Icon } from '@/components/ui/Icon';
 import { Image } from '@/components/ui/Image';
 import { MediaCover } from '@/components/ui/MediaCover';
 import { Text } from '@/components/ui/Text';
 import { borderWidth, layout, radius, space, useColors } from '@/design';
+import { useT } from '@/i18n';
 import { firstNonBlank } from '@/utils/text';
 import { PlayAllBar } from '@/widgets/PlayAllBar';
 
@@ -40,6 +41,8 @@ interface CollectionSidePaneProps {
     onSort?(): void;
     onMultiSelect?(): void;
     sortDisabled?: boolean;
+    /** 长按标题 → 右栏列表回顶 */
+    onTitleLongPress?: () => void;
 }
 
 /**
@@ -61,7 +64,9 @@ export function CollectionSidePane({
     onSort,
     onMultiSelect,
     sortDisabled,
+    onTitleLongPress,
 }: CollectionSidePaneProps) {
+    const t = useT();
     const colors = useColors();
     const { artwork, fallbackIcon, title, description, creator, details } =
         header;
@@ -123,7 +128,19 @@ export function CollectionSidePane({
                     }
                 >
                     {cover}
-                    <View style={styles.inlineText}>
+                    <Pressable
+                        style={styles.inlineText}
+                        delayLongPress={350}
+                        disabled={!onTitleLongPress}
+                        onLongPress={onTitleLongPress}
+                        accessibilityHint={
+                            onTitleLongPress
+                                ? t(
+                                      'musicCollectionDetail.a11y.longPressTitleToTop',
+                                  )
+                                : undefined
+                        }
+                    >
                         <Text
                             size="xl"
                             weight="bold"
@@ -133,7 +150,7 @@ export function CollectionSidePane({
                             {title}
                         </Text>
                         {meta}
-                    </View>
+                    </Pressable>
                     {starButton}
                 </View>
                 {toolsFirst ? null : playAll}
@@ -147,15 +164,28 @@ export function CollectionSidePane({
             <>
                 {cover}
                 <View style={styles.titleRow}>
-                    <Text
-                        size="2xl"
-                        weight="bold"
-                        numberOfLines={tablet ? 3 : 2}
+                    <Pressable
                         style={styles.title}
-                        accessibilityRole="header"
+                        delayLongPress={350}
+                        disabled={!onTitleLongPress}
+                        onLongPress={onTitleLongPress}
+                        accessibilityHint={
+                            onTitleLongPress
+                                ? t(
+                                      'musicCollectionDetail.a11y.longPressTitleToTop',
+                                  )
+                                : undefined
+                        }
                     >
-                        {title}
-                    </Text>
+                        <Text
+                            size="2xl"
+                            weight="bold"
+                            numberOfLines={tablet ? 3 : 2}
+                            accessibilityRole="header"
+                        >
+                            {title}
+                        </Text>
+                    </Pressable>
                     {starButton}
                 </View>
                 {meta}

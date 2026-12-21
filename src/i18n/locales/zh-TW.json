@@ -546,7 +546,8 @@
         "batchManage": "批量管理",
         "emptyTitle": "暫無歌曲",
         "a11y": {
-            "star": "收藏"
+            "star": "收藏",
+            "longPressTitleToTop": "長按標題回到列表頂部"
         }
     },
     "playAllBar": {

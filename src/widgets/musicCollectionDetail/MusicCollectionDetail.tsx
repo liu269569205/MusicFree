@@ -97,6 +97,9 @@ export function MusicCollectionDetail({ source }: MusicCollectionDetailProps) {
     // 分栏区实测（只在手机分栏量，连同当时迷你播放条在不在）：左栏构图与封面按它定
     const [panesMeasurement, setPanesMeasurement] =
         useState<PanesMeasurement>();
+    // 长按标题回顶：自增信号传给 MediaList（沿旧版 scrollToTopSignal 的做法）
+    const [scrollTopSignal, setScrollTopSignal] = useState(0);
+    const scrollToTop = useCallback(() => setScrollTopSignal(n => n + 1), []);
     const sidePane = collectionSidePaneFor(
         layoutClass,
         contentWidth,
@@ -247,6 +250,7 @@ export function MusicCollectionDetail({ source }: MusicCollectionDetailProps) {
                 header={header}
                 star={star}
                 onPressDescription={openDescription}
+                onTitleLongPress={scrollToTop}
             />
             {editDisabledReason ? (
                 <Text
@@ -331,10 +335,13 @@ export function MusicCollectionDetail({ source }: MusicCollectionDetailProps) {
                         onSort={sort ? pickSort : undefined}
                         onMultiSelect={openMultiSelect}
                         sortDisabled={!canEdit}
+                        onTitleLongPress={scrollToTop}
                     />
                     <View style={styles.listPane}>
                         <MediaList
                             locateCurrent
+                            followCurrent
+                            scrollToTopSignal={scrollTopSignal}
                             locateKey={currentKey}
                             data={musicList}
                             renderItem={renderItem}
@@ -365,6 +372,8 @@ export function MusicCollectionDetail({ source }: MusicCollectionDetailProps) {
         <View style={styles.container}>
             <MediaList
                 locateCurrent
+                followCurrent
+                scrollToTopSignal={scrollTopSignal}
                 locateKey={currentKey}
                 data={musicList}
                 renderItem={renderItem}
