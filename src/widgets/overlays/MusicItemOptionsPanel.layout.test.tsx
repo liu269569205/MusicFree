@@ -61,7 +61,10 @@ jest.mock('@/core/player', () => ({
 jest.mock('@/core/playlist', () => ({
     playlist: {},
 }));
-jest.mock('@/core/plugin', () => ({ usePlugin: () => undefined }));
+jest.mock('@/core/plugin', () => ({
+    usePlugin: () => undefined,
+    useSearchablePlugins: () => [],
+}));
 jest.mock('@/design', () => {
     const token = new Proxy({}, { get: () => 8 });
     return { layout: token, space: token };
@@ -94,6 +97,7 @@ jest.mock('./MusicItemQuickActions', () => ({
     SleepTimerQuickAction: 'SleepTimerQuickAction',
 }));
 jest.mock('./SharePosterPanel', () => ({ showSharePosterPanel: jest.fn() }));
+jest.mock('./SwitchSourcePanel', () => ({ showSwitchSourcePanel: jest.fn() }));
 
 const Panel = showMusicItemOptionsPanel as unknown as React.ComponentType<
     Record<string, unknown>

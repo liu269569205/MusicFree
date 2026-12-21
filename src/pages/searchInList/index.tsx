@@ -112,11 +112,20 @@ export default function SearchInListScreen() {
         },
         [itemOptionsSource],
     );
+    const playlistId =
+        itemOptionsSource?.kind === 'localPlaylist'
+            ? itemOptionsSource.playlistId
+            : null;
     const renderItem = useCallback(
         ({ item }: { item: MusicItem }) => (
-            <MusicRow item={item} onPress={playFrom} onMore={openItemMenu} />
+            <MusicRow
+                item={item}
+                onPress={playFrom}
+                onMore={openItemMenu}
+                playlistId={playlistId}
+            />
         ),
-        [playFrom, openItemMenu],
+        [playFrom, openItemMenu, playlistId],
     );
 
     return (

@@ -234,6 +234,30 @@
             "reset": "重置歌词时间偏移"
         }
     },
+    "switchSourcePanel": {
+        "title": "换源",
+        "targetHint": "为「{title}」查找其他来源",
+        "placeholder": "输入歌名或歌手",
+        "idle": "输入歌名或歌手开始搜索",
+        "noResults": "没有找到其他来源",
+        "noResultsHint": "试试调整关键词或切换来源",
+        "sourceError": "此来源暂时无法搜索",
+        "sourceErrorHint": "请稍后重试，或切换其他来源",
+        "noSource": "没有可用的音乐来源",
+        "noSourceHint": "启用支持搜索的插件后再试",
+        "replaceSuccess": "已换源为「{platform}」版本",
+        "notFound": "未在当前歌单中找到原歌曲",
+        "duplicate": "「{platform}」的这首歌已在歌单中",
+        "invalid": "换源失败：目标歌曲信息不完整",
+        "replaceFailed": "换源失败，请重试",
+        "playFailed": "播放失败，请重试",
+        "sameSource": "当前已是该来源版本",
+        "a11y": {
+            "input": "换源搜索关键词",
+            "result": "播放其他来源：{fields}",
+            "replace": "换源为「{platform}」的版本：{title}"
+        }
+    },
     "lyricSearchPanel": {
         "title": "搜索歌词",
         "targetHint": "为「{title}」查找更合适的歌词",
@@ -688,6 +712,7 @@
             "addToQueue": "加入播放队列",
             "addToQueueShort": "加入队列",
             "viewComment": "查看评论",
+            "switchSource": "换源",
             "searchLyric": "搜索歌词",
             "editLyric": "编辑歌词",
             "sleepTimer": "定时关闭",
@@ -753,7 +778,8 @@
     "musicRow": {
         "a11y": {
             "more": "更多操作：{title}",
-            "downloaded": "已下载"
+            "downloaded": "已下载",
+            "switchSource": "点按换源：当前来源 {platform}"
         }
     },
     "markdown": {

@@ -121,6 +121,13 @@ export interface RemoveMusicResult {
     missing: number;
 }
 
+/** 换源结果：replaced 成功；notFound 原曲不在歌单；duplicate 新源版本已在歌单；invalid 新源条目非法 */
+export type ReplaceMusicInPlaylistResult =
+    | 'replaced'
+    | 'notFound'
+    | 'duplicate'
+    | 'invalid';
+
 export interface RemoveLocalPlaylistsResult {
     removed: number;
     missing: number;
@@ -258,6 +265,15 @@ export interface IPlaylist {
         playlistId: string,
         mode: PlaylistMusicSortMode,
     ): Promise<void>;
+    /**
+     * 换源：把歌单里 oldRef 命中的那一条原地替换为 newItem
+     * 保留原位置、加入时间与排序模式（不改变成员数）；新源版本已在歌单 → duplicate，不产生重复成员
+     */
+    replaceMusicInLocalPlaylist(
+        playlistId: string,
+        oldRef: MediaRef,
+        newItem: MusicItem,
+    ): Promise<ReplaceMusicInPlaylistResult>;
 
     // favorite
     // 「加/删指定状态」用通用的 addMusicToLocalPlaylist / removeMusicFromLocalPlaylist（favorite 就是一个本地歌单）

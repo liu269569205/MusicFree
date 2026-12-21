@@ -12,6 +12,7 @@ import { space } from '@/design';
 import { useT } from '@/i18n';
 import { isLocalPlatform } from '@/utils/media';
 import { firstNonBlank } from '@/utils/text';
+import { showSwitchSourcePanel } from '@/widgets/overlays/SwitchSourcePanel';
 
 import type { MusicItem } from '@/types';
 
@@ -23,13 +24,24 @@ interface MusicRowProps {
     onPress?: (item: MusicItem) => void;
     /** 尾部「更多」处理器；提供则渲染 ellipsis-vertical，由调用方打开条目级 ActionSheet */
     onMore?: (item: MusicItem) => void;
+    /**
+     * 原曲所属本地歌单 id（含「我喜欢」）；点源标签换源时据此原地替换歌单成员
+     * 缺省只试听别源版本（搜索结果 / 本地库 / 下载 / 历史这类没有歌单成员身份的列表）
+     */
+    playlistId?: string | null;
 }
 
 /**
  * player-aware 的单曲行：包裹 ListItem，按 useIsCurrentMusic 把当前曲标为 selected
  * 平台走 Tag，无封面；尾部「更多」委托 onMore，点按缺省播放该曲
  */
-export function MusicRow({ item, position, onPress, onMore }: MusicRowProps) {
+export function MusicRow({
+    item,
+    position,
+    onPress,
+    onMore,
+    playlistId,
+}: MusicRowProps) {
     const t = useT();
     const isCurrent = useIsCurrentMusic(item);
     /**
@@ -47,7 +59,10 @@ export function MusicRow({ item, position, onPress, onMore }: MusicRowProps) {
         platform: item.platform,
         id: item.id,
     });
-    const showDownloadedMark = !isLocalPlatform(item.platform) && hasLocalFile;
+    const isLocalSource = isLocalPlatform(item.platform);
+    const showDownloadedMark = !isLocalSource && hasLocalFile;
+    // 本地扫描文件的平台没有可换的「其他来源」，源标签保持纯展示
+    const canSwitchSource = !isLocalSource;
 
     // 插件 DTO 不可信：展示字段非字符串 / 全空白一律当缺失，避免整列表崩溃
     const title = firstNonBlank(item.title) ?? t('media.unknownTitle');
@@ -98,7 +113,33 @@ export function MusicRow({ item, position, onPress, onMore }: MusicRowProps) {
                         {title}
                     </Text>
                     <View style={styles.tagSlot}>
-                        <Tag label={item.platform} />
+                        {canSwitchSource ? (
+                            /*
+                             * 点源标签 → 换源。不用 Pressable：外层 ListItem 是 Pressable，
+                             * 内层按键偶发抢不到 responder 会穿透成「播放整行」；
+                             * 用最底层 responder 接管（onStartShouldSetResponder）最可靠
+                             */
+                            <View
+                                style={styles.tagPressable}
+                                onStartShouldSetResponder={() => true}
+                                onResponderRelease={() =>
+                                    showSwitchSourcePanel({ item, playlistId })
+                                }
+                                accessible
+                                accessibilityRole="button"
+                                accessibilityLabel={t(
+                                    'musicRow.a11y.switchSource',
+                                    { platform: item.platform },
+                                )}
+                                onAccessibilityTap={() =>
+                                    showSwitchSourcePanel({ item, playlistId })
+                                }
+                            >
+                                <Tag label={item.platform} />
+                            </View>
+                        ) : (
+                            <Tag label={item.platform} />
+                        )}
                     </View>
                 </Box>
             }
@@ -177,5 +218,9 @@ const styles = StyleSheet.create({
     tagSlot: {
         maxWidth: '33%',
         flexShrink: 1,
+    },
+    /** 源标签命中区：垂直居中到行高，不撑高标题行 */
+    tagPressable: {
+        justifyContent: 'center',
     },
 });

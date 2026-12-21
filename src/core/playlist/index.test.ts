@@ -1479,6 +1479,63 @@ describe('歌单内音乐', () => {
         ).toBe('title');
     });
 
+    it('replaceMusicInLocalPlaylist：原地换源保位置与加入时间，不切排序模式', async () => {
+        const playlist = await withPlaylist();
+        await playlist.addMusicToLocalPlaylist('a', [
+            music('m1'),
+            music('m2'),
+            music('m3'),
+        ]);
+        await playlist.setLocalPlaylistMusicSortMode(
+            'a',
+            PlaylistMusicSortMode.AddedAt,
+        );
+        const result = await playlist.replaceMusicInLocalPlaylist(
+            'a',
+            { platform: 'p', id: 'm2' },
+            music('x', { platform: 'q', title: 'new-source' }),
+        );
+        expect(result).toBe('replaced');
+        const detail = await playlist.loadLocalPlaylist('a');
+        // 原位置不动（若新曲拿了当前加入时间，按 addedAt 升序会漂到末尾）
+        expect(detail!.musicList.map(m => `${m.platform}:${m.id}`)).toEqual([
+            'p:m1',
+            'q:x',
+            'p:m3',
+        ]);
+        expect(detail!.sortMode).toBe(PlaylistMusicSortMode.AddedAt);
+        expect(detail!.musicCount).toBe(3);
+    });
+
+    it('replaceMusicInLocalPlaylist：原曲不存在 / 撞键 / 新条目非法', async () => {
+        const playlist = await withPlaylist();
+        await playlist.addMusicToLocalPlaylist('a', [music('m1'), music('m2')]);
+        await expect(
+            playlist.replaceMusicInLocalPlaylist(
+                'a',
+                { platform: 'p', id: 'missing' },
+                music('m9'),
+            ),
+        ).resolves.toBe('notFound');
+        // 新源版本（p:m1）已在歌单 → 不产生重复成员
+        await expect(
+            playlist.replaceMusicInLocalPlaylist(
+                'a',
+                { platform: 'p', id: 'm2' },
+                music('m1'),
+            ),
+        ).resolves.toBe('duplicate');
+        await expect(
+            playlist.replaceMusicInLocalPlaylist(
+                'a',
+                { platform: 'p', id: 'm2' },
+                { title: 'no-ref' } as unknown as MusicItem,
+            ),
+        ).resolves.toBe('invalid');
+        const detail = await playlist.loadLocalPlaylist('a');
+        expect(detail!.musicList.map(m => m.id)).toEqual(['m1', 'm2']);
+    });
+
     it('未知歌单 → LocalPlaylistNotFound', async () => {
         const playlist = await withPlaylist();
         await expect(

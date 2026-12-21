@@ -29,6 +29,10 @@ jest.mock('@/components/ui/ListItem', () => {
 jest.mock('@/components/ui/Tag', () => ({ Tag: 'Tag' }));
 jest.mock('@/components/ui/Text', () => ({ Text: 'Text' }));
 jest.mock('@/core/mediaMeta', () => ({ useHasLocalFile: () => false }));
+// 源标签点击才拉起换源面板；行渲染用例只需断言入口存在，不加载面板实现
+jest.mock('@/widgets/overlays/SwitchSourcePanel', () => ({
+    showSwitchSourcePanel: jest.fn(),
+}));
 jest.mock('@/core/player', () => ({
     player: { play: jest.fn(() => Promise.resolve()) },
     useIsCurrentMusic: () => false,

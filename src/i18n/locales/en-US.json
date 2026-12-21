@@ -235,6 +235,30 @@
             "reset": "Reset lyric offset"
         }
     },
+    "switchSourcePanel": {
+        "title": "Switch source",
+        "targetHint": "Find another source for “{title}”",
+        "placeholder": "Enter a song or artist",
+        "idle": "Enter a song or artist to search",
+        "noResults": "No other sources found",
+        "noResultsHint": "Try adjusting keywords or switching source",
+        "sourceError": "This source is temporarily unavailable",
+        "sourceErrorHint": "Please try again later, or switch to another source",
+        "noSource": "No music source available",
+        "noSourceHint": "Enable a plugin that supports music search and try again",
+        "replaceSuccess": "Switched to the {platform} version",
+        "notFound": "Song not found in this playlist",
+        "duplicate": "The {platform} version is already in this playlist",
+        "invalid": "Switch failed: the target song is incomplete",
+        "replaceFailed": "Switch failed, please try again",
+        "playFailed": "Playback failed, please try again",
+        "sameSource": "Already playing this source",
+        "a11y": {
+            "input": "Source search keywords",
+            "result": "Play from another source: {fields}",
+            "replace": "Switch to the {platform} version: {title}"
+        }
+    },
     "lyricSearchPanel": {
         "title": "Search lyrics",
         "targetHint": "Find better lyrics for “{title}”",
@@ -727,6 +751,7 @@
             "addToQueue": "Add to queue",
             "addToQueueShort": "Add to queue",
             "viewComment": "View comments",
+            "switchSource": "Switch source",
             "searchLyric": "Search lyrics",
             "editLyric": "Edit lyrics",
             "sleepTimer": "Sleep timer",
@@ -792,7 +817,8 @@
     "musicRow": {
         "a11y": {
             "more": "More actions: {title}",
-            "downloaded": "Downloaded"
+            "downloaded": "Downloaded",
+            "switchSource": "Tap to switch source, currently {platform}"
         }
     },
     "markdown": {

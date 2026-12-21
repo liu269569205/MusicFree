@@ -234,6 +234,30 @@
             "reset": "重置歌詞時間偏移"
         }
     },
+    "switchSourcePanel": {
+        "title": "換源",
+        "targetHint": "爲「{title}」尋找其他來源",
+        "placeholder": "輸入歌名或歌手",
+        "idle": "輸入歌名或歌手開始搜尋",
+        "noResults": "沒有找到其他來源",
+        "noResultsHint": "試試調整關鍵字或切換來源",
+        "sourceError": "此來源暫時無法搜尋",
+        "sourceErrorHint": "請稍後重試，或切換其他來源",
+        "noSource": "沒有可用的音樂來源",
+        "noSourceHint": "啟用支援搜尋的插件後再試",
+        "replaceSuccess": "已換源為「{platform}」版本",
+        "notFound": "未在目前歌單中找到原歌曲",
+        "duplicate": "「{platform}」的這首歌已在歌單中",
+        "invalid": "換源失敗：目標歌曲資訊不完整",
+        "replaceFailed": "換源失敗，請重試",
+        "playFailed": "播放失敗，請重試",
+        "sameSource": "目前已是該來源版本",
+        "a11y": {
+            "input": "換源搜尋關鍵字",
+            "result": "播放其他來源：{fields}",
+            "replace": "換源為「{platform}」的版本：{title}"
+        }
+    },
     "lyricSearchPanel": {
         "title": "搜尋歌詞",
         "targetHint": "爲「{title}」尋找更合適的歌詞",
@@ -688,6 +712,7 @@
             "addToQueue": "加入播放佇列",
             "addToQueueShort": "加入佇列",
             "viewComment": "查看評論",
+            "switchSource": "換源",
             "searchLyric": "搜尋歌詞",
             "editLyric": "編輯歌詞",
             "sleepTimer": "定時關閉",
@@ -753,7 +778,8 @@
     "musicRow": {
         "a11y": {
             "more": "更多操作：{title}",
-            "downloaded": "已下載"
+            "downloaded": "已下載",
+            "switchSource": "點按換源：目前來源 {platform}"
         }
     },
     "markdown": {

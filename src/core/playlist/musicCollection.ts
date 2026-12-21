@@ -212,6 +212,48 @@ export class MusicCollection {
     }
 
     /**
+     * 换源：把 ref 命中的那一条原地换成 newItem，保留其 manual 位置与 addedAt/batchRank
+     * （加入时间排序与封面派生的加入序不变；字段排序按新值自然重排），sortMode 不动
+     * ref 不在集合 / newItem 非法（coerce 失败）/ newItem 的键已在集合里（撞键会产生重复成员）→ null
+     * 同键替换（同 platform+id）只更新条目内容、键集不变
+     */
+    replace(ref: MediaRef, newItem: MusicItem): MusicCollection | null {
+        const targetKey = mediaKey(ref);
+        const index = this.entries.findIndex(
+            entry => mediaKey(entry.item) === targetKey,
+        );
+        if (index === -1) {
+            return null;
+        }
+        const coerced = coerceMusicItem(newItem);
+        if (!coerced) {
+            return null;
+        }
+        const newKey = mediaKey(coerced);
+        if (newKey !== targetKey && this.#keySet.has(newKey)) {
+            return null;
+        }
+        const old = this.entries[index];
+        if (!old) {
+            return null;
+        }
+        const nextEntries = this.entries.slice();
+        nextEntries[index] = {
+            item: coerced,
+            addedAt: old.addedAt,
+            batchRank: old.batchRank,
+        };
+        let nextKeys: ReadonlySet<string> = this.#keySet;
+        if (newKey !== targetKey) {
+            const keys = new Set(this.#keySet);
+            keys.delete(targetKey);
+            keys.add(newKey);
+            nextKeys = keys;
+        }
+        return new MusicCollection(nextEntries, this.sortMode, nextKeys);
+    }
+
+    /**
      * 用 items 整体设定成员与 manual 顺序：items 内按 platform+id 去重保首条、非法项（无 platform+id）跳过、可为空
      * 匹配原成员沿用其 addedAt/batchRank（保加入时间排序与封面派生的加入序），新成员用传入 addedAt + 批内 rank
      * sortMode 不变，是否切 Manual 由调用方决定

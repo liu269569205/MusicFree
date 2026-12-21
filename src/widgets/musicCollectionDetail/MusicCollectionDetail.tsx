@@ -232,6 +232,11 @@ export function MusicCollectionDetail({ source }: MusicCollectionDetailProps) {
           ]
         : [];
 
+    // 源标签换源：只有本地歌单成员才有可原地替换的位置（本地库 / 远程集合没有）
+    const playlistId =
+        itemOptionsSource.kind === 'localPlaylist'
+            ? itemOptionsSource.playlistId
+            : null;
     const renderItem = useCallback(
         ({ item, index }: { item: MusicItem; index: number }) => (
             <MusicRow
@@ -239,9 +244,10 @@ export function MusicCollectionDetail({ source }: MusicCollectionDetailProps) {
                 position={index + 1}
                 onPress={playFrom}
                 onMore={openItemMenu}
+                playlistId={playlistId}
             />
         ),
-        [playFrom, openItemMenu],
+        [playFrom, openItemMenu, playlistId],
     );
 
     const listHeader = (

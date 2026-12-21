@@ -12,7 +12,7 @@ import { localMusic } from '@/core/localMusic';
 import { mediaMeta } from '@/core/mediaMeta';
 import { player } from '@/core/player';
 import { playlist } from '@/core/playlist';
-import { usePlugin } from '@/core/plugin';
+import { usePlugin, useSearchablePlugins } from '@/core/plugin';
 import { layout, space } from '@/design';
 import { useT } from '@/i18n';
 import { copyText } from '@/infra/clipboard';
@@ -32,6 +32,7 @@ import {
     SleepTimerQuickAction,
 } from './MusicItemQuickActions';
 import { showSharePosterPanel } from './SharePosterPanel';
+import { showSwitchSourcePanel } from './SwitchSourcePanel';
 
 import type { OverlayProps } from '@/components/overlay';
 import type { MusicItem } from '@/types';
@@ -92,6 +93,9 @@ function MusicItemOptionsPanelView({
     })[0];
     const hasLocalFile = localFile !== undefined;
     const plugin = usePlugin(item.platform);
+    // 有支持音乐搜索的插件才给「换源」；本地扫描文件没有别的来源可换
+    const searchableMusicPlugins = useSearchablePlugins('music');
+    const canSwitchSource = !isLocal && searchableMusicPlugins.length > 0;
     const requestDownload = useRequestDownload();
     const supportsComment =
         plugin?.supportedMethods.has('getMusicComments') ?? false;
@@ -152,6 +156,15 @@ function MusicItemOptionsPanelView({
      * 都放在本面板而非只挂正在播放页——它们要能给**任意一首歌**配词，包括没在放的
      * 两者写同一个来源槽位、后写覆盖，故不互相指路
      */
+    // 换源：先关自己再开换源面板（同 addToPlaylist 的替换语义）
+    const switchSource = () => {
+        close();
+        showSwitchSourcePanel({
+            item,
+            playlistId:
+                source.kind === 'localPlaylist' ? source.playlistId : null,
+        });
+    };
     const searchLyric = () => {
         close();
         showLyricSearchPanel({ item });
@@ -436,11 +449,19 @@ function MusicItemOptionsPanelView({
                     separatorBefore={showCast && !showDownload}
                 />
 
+                {canSwitchSource ? (
+                    <PanelRow
+                        icon="arrow-up-down"
+                        label={t('musicItemOptionsPanel.actions.switchSource')}
+                        onPress={switchSource}
+                        separatorBefore
+                    />
+                ) : null}
                 <PanelRow
                     icon="search"
                     label={t('musicItemOptionsPanel.actions.searchLyric')}
                     onPress={searchLyric}
-                    separatorBefore
+                    separatorBefore={!canSwitchSource}
                 />
                 <PanelRow
                     icon="pencil"

@@ -9,7 +9,12 @@ import {
     setStoreVersion,
 } from '@/infra/storage';
 import { safeParse, safeStringify } from '@/utils/json';
-import { isLocalPlatform, LOCAL_MEDIA_PLATFORM, mediaKey } from '@/utils/media';
+import {
+    coerceMusicItem,
+    isLocalPlatform,
+    LOCAL_MEDIA_PLATFORM,
+    mediaKey,
+} from '@/utils/media';
 import { clampToMaxLength } from '@/utils/text';
 
 import {
@@ -80,6 +85,7 @@ import type {
     PlaylistStatus,
     RemoveLocalPlaylistsResult,
     RemoveMusicResult,
+    ReplaceMusicInPlaylistResult,
     StarredPlaylist,
     StarredPlaylistRestoreMode,
     StarredPlaylistRestoreResult,
@@ -587,6 +593,27 @@ export class Playlist
                 ? base.withSortMode(PlaylistMusicSortMode.Manual)
                 : base;
             this.#commitMusic(playlistId, next);
+        });
+    }
+
+    replaceMusicInLocalPlaylist(
+        playlistId: string,
+        oldRef: MediaRef,
+        newItem: MusicItem,
+    ): Promise<ReplaceMusicInPlaylistResult> {
+        return this.#enqueue(() => {
+            this.#assertMusicWritable(playlistId);
+            const collection = this.#collectionOf(playlistId);
+            if (!collection.has(oldRef)) {
+                return 'notFound';
+            }
+            const next = collection.replace(oldRef, newItem);
+            if (!next) {
+                // 区分「新源条目非法」与「撞键（新源版本已在歌单）」
+                return coerceMusicItem(newItem) ? 'duplicate' : 'invalid';
+            }
+            this.#commitMusic(playlistId, next);
+            return 'replaced';
         });
     }
 
@@ -1635,6 +1662,7 @@ export type {
     PlaylistStatus,
     RemoveLocalPlaylistsResult,
     RemoveMusicResult,
+    ReplaceMusicInPlaylistResult,
     StarredPlaylist,
     StarredPlaylistRestoreMode,
     StarredPlaylistRestoreResult,
