@@ -1,37 +1,17 @@
-const path = require('path');
-try {
-    require('dotenv').config({ path: path.resolve(__dirname, '.env.local') });
-    require('dotenv').config({ path: path.resolve(__dirname, '.env') });
-} catch (e) {
-    console.warn('dotenv not found, skipping env loading');
-}
-
 module.exports = {
+    // babel-preset-expo 内含 @react-native/babel-preset（expo 模块 + 虚拟入口需要）
     presets: ['babel-preset-expo'],
     plugins: [
-        [
-            'transform-inline-environment-variables',
-            {
-                include: [
-                    'EXPO_PUBLIC_AZURE_APPLICATION_INSIGHTS_CONNECTION_STRING'
-                ]
-            }
-        ],
+        // 路径别名 @/* → src/*（与 tsconfig paths 对齐）
         [
             'module-resolver',
             {
-                root: ['./'],
                 alias: {
                     '^@/(.+)': './src/\\1',
-                    'webdav': "webdav/dist/react-native"
                 },
             },
         ],
-        'react-native-reanimated/plugin',
+        // worklets 插件必须放最后
+        'react-native-worklets/plugin',
     ],
-    env: {
-        production: {
-            plugins: ['transform-remove-console'],
-        },
-    },
 };

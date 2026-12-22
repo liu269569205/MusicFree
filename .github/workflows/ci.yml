@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [master, v1, dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: 类型 / Lint / 依赖边界 / 单测
+    # 推送时自动运行；手动运行只放行仓库拥有者
+    if: github.event_name == 'push' || (github.actor == github.repository_owner && github.triggering_actor == github.repository_owner)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: TypeScript
+        run: npx tsc --noEmit
+
+      - name: ESLint
+        run: npm run lint
+
+      - name: 分层依赖校验
+        run: npm run depcruise
+
+      - name: Jest
+        run: npx jest --ci
+
+      - name: 发布脚本单测
+        run: node --test 'scripts/release/test/*.test.mjs'

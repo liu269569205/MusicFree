@@ -1,285 +1,154 @@
-# MusicFree · 个人定制版
+<div align="center">
 
-基于 [maotoumao/MusicFree](https://github.com/maotoumao/MusicFree)（`0.6.3-beta.1`，dev 分支）二次开发的个人自用版本。
+<img src="./src/assets/images/app-icon.png" width="120" alt="">
 
-本仓库在保留原版全部能力的基础上，重点增强了 **横屏分屏体验、本地下载文件管理、插件换源、WebDAV 歌曲备份** 四块。
+# MusicFree
 
-- 原版说明（含插件开发文档、下载地址、Q&A）：[readme-upstream.md](./readme-upstream.md)
-- 上游项目：<https://github.com/maotoumao/MusicFree>
-- 遵循协议：**AGPL 3.0**（详见 [LICENSE](./LICENSE)）
+**中文** | [English](./readme-en.md)
 
-> [!IMPORTANT]
-> 本仓库不含任何音源。所有搜索、播放能力均来自外部**插件**，与本项目无关。请自行鉴别插件安全性，合法合规使用。
+![GitHub Repo stars](https://img.shields.io/github/stars/maotoumao/MusicFree)
+![GitHub forks](https://img.shields.io/github/forks/maotoumao/MusicFree)
+![star](https://gitcode.com/maotoumao/MusicFree/star/badge.svg)
 
----
+![GitHub License](https://img.shields.io/github/license/maotoumao/MusicFree)
+![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/maotoumao/MusicFree/total)
+![GitHub Issues](https://img.shields.io/github/issues/maotoumao/MusicFree)
+![GitHub package.json version](https://img.shields.io/github/package-json/v/maotoumao/MusicFree)
 
-## 技术栈
+<a href="https://trendshift.io/repositories/1028" target="_blank"><img src="https://trendshift.io/api/badge/repositories/1028" alt="maotoumao%2FMusicFree | Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a>
 
-| 层 | 选型 |
-|---|---|
-| 框架 | React Native **0.76.5** + Expo **^52** |
-| 语言 | TypeScript |
-| 列表 | `@shopify/flash-list` 1.7.1 |
-| 播放 | `react-native-track-player` ^4.1.1 |
-| 文件 | `react-native-fs` ^2.20.0 |
-| 备份 | `webdav` ^5.7.0 |
-| 包名 | `fun.upup.musicfree` |
-| 版本 | `0.6.3-beta.1` |
+</div>
 
----
+## 简介
 
-## 新增与增强功能
+一个插件化、定制化、无广告的免费音乐播放器，目前支持 Android 与 HarmonyOS，适配手机、平板、折叠屏与车机横屏。
 
-### 1. 横屏分屏双栏
+> **桌面版来啦：<https://github.com/maotoumao/MusicFreeDesktop>**
 
-横屏（平板 / 手机横放）下首页自动切成左右两栏：
+软件下载方式、插件使用说明、插件开发文档可去站点 <https://musicfree.catcat.work> 查看；后续进展可以关注公众号「一只猫头猫」。
 
-```
-┌──────────────┬──────────────┐
-│  首页栏       │  歌单栏       │
-│  NavBar      │  歌单标题     │
-│  首页内容      │  歌曲列表     │
-│  MusicBar    │              │
-└──────────────┴──────────────┘
-```
+<p align="center"><img src="./src/assets/images/official-account-qr.png" width="200px" alt="公众号二维码"></p>
 
-- **左右可对调**：NavBar 上的 `arrows-left-right` 按钮一键切换「歌单在左 / 歌单在右」，竖屏不显示该按钮。状态持久化到 `app.splitPlaylistOnLeft`。
-- **启动恢复**：自动打开上次浏览的歌单（`app.lastSplitSheetId`，默认「我喜欢」），并用 `scrollToOffset` 定位到当前播放项（O(1)，大歌单不卡顿）。
-- **实现要点**：切换左右用的是 `flexDirection: row-reverse` 而不是交换子树——交换子树会让整树 remount，丢失两个列表的滚动位置。
+> [!NOTE]
+> - 如果你在其他的平台看到收费版/无广告版/破解版，都是假的，本来就是开源项目，**遇到收费版请直接举报**；
+> - 软件首先是自用，顺带分享出来希望可以帮助到有需要的人；是业余作品，会尽量保持维护，不过每天能写的时间有限，更新频率不定，请谨慎使用；
+> - 软件的第三方插件、及其所产生的数据与本软件无关，请合理合法使用，可能产生的版权数据请及时删除；
+> - **请不要以 VIP/破解版为噱头进行宣传**，示例仓库基于互联网公开接口封装，并**过滤掉所有 VIP、试听、付费歌曲**，且示例仓库以后也**不会提供具备破解功能的插件**；
+> - 本软件的相关信息**只会主动投放在 Git 仓库以及公众号「一只猫头猫」中**，如果希望写文章介绍本软件请自便，但还烦请**如实陈述，涉及到示例仓库请给插件源打个码**，不要给软件增加一些不实的功能；描述冲突的地方以本仓库为准。
 
-关键文件：`src/pages/home/index.tsx`、`src/pages/home/splitContext.tsx`、`src/pages/home/components/sheetSplitView.tsx`
+## 项目使用约定
 
-### 2. 长按歌单标题回到列表顶部
+本项目基于 AGPL 3.0 协议开源，使用此项目时请遵守开源协议。除此外，希望你在使用代码时已经了解以下额外说明：
 
-横屏歌单栏顶部的歌单名**长按 350ms**，列表平滑滚回第一条。标题热区撑满整个标题栏（`height: 100%`），不必精准点中文字。
+1. 打包、二次分发 **请保留代码出处**：<https://github.com/maotoumao/MusicFree>
+2. 请不要用于商业用途，合法合规使用代码；
+3. 如果开源协议变更，将在此 GitHub 仓库更新，不另行通知。
 
-### 3. 正在播放高亮 + 切歌自动跟随
+> [!CAUTION]
+> 小米/华为/vivo 等<ins>应用市场的 MusicFree</ins> 和本软件无关，**是套用本软件名称和 Logo 的广告软件**。
 
-- 正在播放的那一行，序号列替换为**动态条形图标**（`bars-3`），比只改文字颜色更醒目。
-- 切歌时列表自动把目标行滚到可视区中部。
-- 三处细节避免打扰用户：已完整可见则**不滚**、用户正在拖动列表时**不打断**、首次渲染不管（启动定位另有逻辑）。
+## 特性
 
-### 4. 插件源标签点击换源
+- **插件化**：本软件仅仅是一个播放器，本身**并不集成**任何平台的任何音源。在线搜索、播放、歌单导入等功能全部基于**插件**，本地音乐可直接播放。
+- **插件支持的功能**：搜索（音乐、专辑、歌手、歌单）、播放、专辑与歌手详情、榜单、推荐歌单、评论、导入单曲与歌单、获取歌词等。
+- **本地音乐**：扫描设备与 SD 卡中的音频（含 m4b 有声书），按文件夹 / 专辑 / 歌手浏览；也可以从系统文件管理器「用 MusicFree 打开」。
+- **歌词**：歌词缓存、显示歌词译文（需插件提供）、时间偏移、手动搜索与关联、自定义编辑；Android 支持桌面歌词卡与状态栏歌词两种悬浮形态。
+- **播放**：自研播放引擎，支持均衡器、定时关闭、播放速率、移动网络播放开关、失败自动换源、与其他应用同时播放。
+- **外观与主题**：浅色 / 深色 / 跟随系统，可创建多套自定义主题，每套主题有自己的配色与背景图，强调色可从主题背景图自动取色。
+- **多形态适配**：手机竖横屏、平板、折叠屏与车机宽屏各有专门的布局（分栏详情、并排的封面与歌词等）。
+- **备份与恢复**：导出到本机或 WebDAV，可按内容勾选。恢复前可预览，歌单与收藏歌单可选择追加或替换。
+- **隐私**：应用数据默认保存在本机。选择上传到 WebDAV 时会上传所选备份内容。本软件不会收集你的任何个人信息。
 
-歌曲行右侧的「插件源」标签（如 `元力WY`、`网易音乐`）**点一下直接打开换源面板**，不会误触播放。
+## 插件
 
-- 标签用底层 responder（`onStartShouldSetResponder` + `onResponderRelease`）接管触摸，比内层 `TouchableOpacity` 稳定——外层是 `TouchableHighlight` 时会抢事件。
-- 附带 `hitSlop` 扩大点击热区。
-- 换源面板自动按当前歌名搜索：选插件 → 自动搜索 → 结果列表 → 点一首即替换歌单内该歌曲（或直接播放）。
-- 键盘弹起时点放大镜搜索会**自动收起键盘**，保证结果列表可见（`Keyboard.dismiss()`）。
+### 插件简介
 
-关键文件：`src/components/mediaItem/titleAndTag.tsx`、`src/components/panels/types/switchSource.tsx`
+插件本质上是一个满足插件协议的 CommonJS 模块，定义了搜索、播放、专辑与歌手详情、导入歌单、获取歌词等函数。插件开发者只需要关心输入输出逻辑，分页、缓存等都交给 MusicFree 处理。插件开发文档见 [这里](https://musicfree.catcat.work/plugin/introduction.html)。
 
-### 5. 下载文件数字角标 + 文件面板
+需要注意的是：
 
-- 歌曲行源标签左侧显示一个**数字角标** = 该首歌在下载目录中匹配到的文件个数。
-- 点击角标 → 弹出**下载文件面板**：列出全部同名文件，可试听 / 删除 / 指定。
-- 同时兼容两种下载器命名规则：
-  - 子目录式：`/Download/music/xxx.mp3`
-  - 前缀式（旧版）：`/Download/music源@id@歌名@作者.mp3`
-- 匹配宽严分级：角标与面板用 `loose` 模式（含完整歌名即可），「已下载」标记保持严格匹配，避免误标。
+- 如果你使用第三方插件，请自行鉴别插件的安全性（*不要安装来路不明的东西*），因第三方恶意插件导致的损失与本软件无关；
+- 插件使用过程中可能会产生某些和本软件无关的版权数据，插件以及插件产生的任何数据与本软件无关，请使用者自行斟酌、及时删除。本软件不提倡也不会提供任何破解行为，你可以搭建自己的离线音乐仓库使用。
 
-关键文件：`src/utils/mediaUtils.ts`、`src/components/panels/types/downloadFiles.tsx`
+### 插件使用
 
-### 6. 指定使用某个下载文件（解决同名串文件）
+安装路径为「侧边栏 → 插件管理 → 右上角添加插件 → 从网络地址安装 / 从本地文件安装」，支持 `.js` 文件和 `.json` 描述文件。示例插件见 [这个仓库](https://github.com/maotoumao/MusicFreePlugins)，可以直接从网络安装：<https://raw.gitcode.com/maotoumao/MusicFreePlugins/raw/master/plugins.json>
 
-**场景**：同名不同作者的歌（如「故乡的原风景」有多个版本），自动匹配容易播错文件。
+图文版使用说明见站点：<https://musicfree.catcat.work/usage/mobile/install-plugin.html>
 
-**做法**：下载文件面板每行右侧有「指定使用」圆形按钮，点一下即锁定该文件。
+## 下载
 
-- 指定后，播放时**优先**使用该文件（`getLocalPathWithFallback` 第 0 步），不再走自动匹配。
-- 当前生效项显示为实心橙色圆点 + 「当前使用」文案，顶部提示行回显文件名。
-- 指定关系存 MMKV（键 = `歌名@作者`），重启有效；文件被删会自动清理该记录并回退到自动匹配。
-- 「已下载」勾选状态跟随指定关系变化。
+请转到 [发布页](https://github.com/maotoumao/MusicFree/releases) 下载（打不开可以把 github 换成 gitcode），公众号回复 MusicFree 也可以。
 
-关键文件：`src/utils/songFileOverride.ts`
+## 问答与反馈
 
-### 7. WebDAV 歌曲备份与恢复
+- 常见问题：[MusicFree 使用 Q&A](https://musicfree.catcat.work/qa/mobile.html)
+- **外部贡献请通过 Issue 提交。只有仓库协作者可以创建 Pull Request。** 反馈问题或提建议请按模板 [提交 Issue](https://github.com/maotoumao/MusicFree/issues/new/choose)。反馈问题时，如有错误报告请附上，详见 [CONTRIBUTING.md](./CONTRIBUTING.md)。具体插件的问题请联系插件作者。
+- 使用求助、想法交流请到 [Discussions](https://github.com/maotoumao/MusicFree/discussions)。
+- 技术交流 / 技术向闲聊欢迎加群：[683467814](https://jq.qq.com/?_wv=1027&k=upVpi2k3)（不是答疑群）；闲聊可以到 [QQ 频道](https://pd.qq.com/s/cyxnf0jj1)。
 
-侧边栏设置新增独立子菜单「**歌曲备份与恢复**」，只做两件事：
+## 应用截图
 
-| 功能 | 行为 |
-|---|---|
-| 备份歌曲到 WebDAV | 只上传远端**不存在**的文件 |
-| 从 WebDAV 恢复 | 只下载本地**不存在**的文件（同名但大小不一致会重下覆盖） |
+**以下截图仅为 UI 样例，使用的是虚构数据的演示插件，软件内部不提供任何音源。**
 
-对比口径是**磁盘上的完整文件名精确相等**，不做前缀剥离或模糊匹配。
-
-- **并发**：3 路并发池，可随时取消。
-- **进度**：文件数进度条（绿）+ 字节进度条（蓝）+ 实时速度 `↑/↓ x.xx MB/s` + `已传输 X / Y`。速度按 3 秒滑动窗口计算，无增量自动衰减到 0。
-- **取消要干净**：下载用 `RNFS.stopDownload` + 删除半成品（含原生缓冲区延迟回写）；上传用 `xhr.abort()`，在途任务立即结束。
-- **大文件不进 JS 堆**：上传走 `XMLHttpRequest.send({ base64 })`（RN 原生层识别，二进制安全）；下载走 `RNFS.downloadFile` 原生流式落盘。
-
-关键文件：`src/core/songBackup.ts`、`src/pages/setting/settingTypes/songBackupSetting.tsx`、`src/components/dialogs/components/songBackupProgressDialog.tsx`
-
-### 8. 播放时自动下载
-
-播放非本地文件时自动把音源缓存到下载目录，下次播放直接走本地。
-
-### 9. 界面细节
-
-- **歌曲行更紧凑**：行高 `rpx(120)` → `rpx(104)`，标题副标题间距 `rpx(16)` → `rpx(10)`，横屏一屏从 5 行变 6 行。
-- **修复面板内列表无法手指滚动**：原 `PanelBase` 默认走 `KeyboardAvoidingView` 的 `position` 模式，它渲染的外层容器**高度为 0**，面板靠绝对定位向上溢出——这种结构下面板内 `FlatList` 的原生滚动手势完全失效（能画、能点、代码能滚，唯独手指拖不动）。改为单层绝对定位全屏容器 + `pointerEvents="box-none"`，滚动恢复正常，点面板外空白仍可关闭。
-
-关键文件：`src/components/panels/base/panelBase.tsx`
-
----
-
-## 界面截图
-
-真实运行画面，浅色主题，截图设备为小米 10 Pro（2340×1080）。
-
-### 竖屏
-
-**首页**：搜索栏、四个快捷入口（推荐歌单 / 榜单 / 播放历史 / 本地音乐）、我的歌单、底部播放条。
-
-<img src="./.imgs/custom/portrait-home.png" width="300" alt="竖屏首页">
-
-**歌单页**：正在播放的那一行用动态条形图标标记、标题变主题色；每行右侧依次是**下载文件数角标**、**插件源标签**、更多操作。
-
-<img src="./.imgs/custom/portrait-songlist.png" width="300" alt="竖屏歌单列表">
-
-**换源面板**：点源标签即可唤起，面板里是可用插件列表，选完自动按当前歌名搜索。
-
-<img src="./.imgs/custom/portrait-switch-source.png" width="300" alt="竖屏换源面板">
-
-**下载文件面板**：点数字角标打开，右侧圆点即「指定使用」，锁定播放哪个文件。
-
-<img src="./.imgs/custom/portrait-download-files.png" width="300" alt="竖屏下载文件面板">
-
-### 横屏 · 分屏双栏
-
-左栏是当前歌单（示例「我喜欢」，528 首），右栏是首页。可以看到：
-
-- 正在播放的「像鸟儿一样」行首是**动态条形图标**、标题变为主题色（不是单纯改文字颜色）
-- 每行源标签（`元力WY` / `元力QQ`）**左侧的数字**是该歌在下载目录中匹配到的文件数
-- 行尾 `⋮` 是更多操作入口
-
-<img src="./.imgs/custom/split-horizontal.png" width="840" alt="横屏分屏双栏">
-
-#### 换源：点一下源标签就到
-
-点歌曲行的源标签（示例点为「元力QQ」）直接唤起换源面板，先选插件：
-
-<img src="./.imgs/custom/switch-source-plugin.png" width="840" alt="换源 · 选择插件">
-
-选完插件会**自动按当前歌名搜索**，右侧箭头图标即替换为该结果：
-
-<img src="./.imgs/custom/switch-source-result.png" width="840" alt="换源 · 搜索结果">
-
-#### 下载文件面板
-
-点数字角标打开该歌曲在下载目录里的全部文件；右侧圆点可「指定使用」哪一个（解决同名不同作者串文件）：
-
-<img src="./.imgs/custom/download-files.png" width="840" alt="下载文件面板">
-
----
-
-## 构建
-
-### 环境要求
-
-| 组件 | 版本 |
-|---|---|
-| JDK | 17 |
-| Node | ≥ 20（本项目验证于 22.x） |
-| Android SDK | compileSdk / targetSdk 见 `android/app/build.gradle`，build-tools 35.0.0 |
-| Gradle | 8.10.2（wrapper 内置） |
-| 内存 | 建议 ≥ 16 GB |
-
-### 步骤
+<div align="center">
+<table>
+<tr>
+<td><img src="./.imgs/v1/01-home.jpg" width="240" alt="首页"></td>
+<td><img src="./.imgs/v1/02-drawer.jpg" width="240" alt="侧边栏"></td>
+<td><img src="./.imgs/v1/03-toplist.jpg" width="240" alt="榜单"></td>
+</tr>
+<tr>
+<td align="center">首页</td><td align="center">侧边栏</td><td align="center">榜单</td>
+</tr>
+<tr>
+<td><img src="./.imgs/v1/04-collection.jpg" width="240" alt="榜单详情"></td>
+<td><img src="./.imgs/v1/05-player.jpg" width="240" alt="正在播放"></td>
+<td><img src="./.imgs/v1/06-lyrics.jpg" width="240" alt="歌词"></td>
+</tr>
+<tr>
+<td align="center">榜单详情</td><td align="center">正在播放</td><td align="center">歌词</td>
+</tr>
+<tr>
+<td><img src="./.imgs/v1/07-search.jpg" width="240" alt="搜索"></td>
+<td><img src="./.imgs/v1/10-local.jpg" width="240" alt="本地音乐"></td>
+<td><img src="./.imgs/v1/09-theme.jpg" width="240" alt="外观与主题"></td>
+</tr>
+<tr>
+<td align="center">搜索</td><td align="center">本地音乐</td><td align="center">外观与主题</td>
+</tr>
+</table>
+</div>
+
+榜单与推荐歌单的网格随可用宽度增加列数。横屏或宽而矮的窗口中，可用宽度约 600dp 以上时，歌单 / 专辑 / 榜单详情采用左右分栏，如下图所示。
+
+<p align="center"><img src="./.imgs/v1/11-collection-landscape.jpg" width="720" alt="手机横屏的榜单详情"></p>
+
+## 从源码构建
+
+需要 Node.js 22（≥ 22.22.1）、JDK 17、Android SDK（版本见 `android/build.gradle`）。
 
 ```bash
-# 1. 安装依赖（无 .git 的副本必须加 HUSKY=0，否则 prepare 阶段报错）
-HUSKY=0 npm install
-
-# 2. 配置签名
-#   在 android/keystore.properties 里填（该文件已 gitignore，不会入库）
-#   storeFile=musicfree-release.keystore
-#   storePassword=***
-#   keyAlias=***
-#   keyPassword=***
-
-# 3. 构建（在 android 目录下）
-./gradlew assembleRelease
+git submodule update --init --recursive
+npm ci
+npm start          # 开发服务器（expo），保持运行
+npm run android    # 另开一个终端
 ```
 
-产物：`android/app/build/outputs/apk/release/`
+提交前的检查：`npx tsc --noEmit`、`npm run lint`、`npm run depcruise`、`npx jest`。
 
-| 文件 | 说明 |
-|---|---|
-| `app-arm64-v8a-release.apk` | 主流机型（约 19 MB） |
-| `app-universal-release.apk` | 全 ABI 兜底（约 34 MB） |
+## 支持这个项目
 
-> [!TIP]
-> **只编 arm64 提速**：临时把 `android/app/build.gradle` 的 `splits.abi.include` 改成只留 `"arm64-v8a"`，构建快一大截。**发布前记得改回全 ABI**。
->
-> **改过 splits 后增量打包可能失败**：先删 `android/app/build/outputs/apk/release` 和 `android/app/build/intermediates/apk` 再编。
+如果你喜欢这个项目，或者希望我可以持续维护下去，你可以通过以下任何一种方式支持我 ;)
 
-### 调试
+1. Star 这个项目，分享给你身边的人；
+2. 关注公众号「一只猫头猫」或 B 站 [不想睡觉猫头猫](https://space.bilibili.com/12866223) 获取最新信息；
+3. 关注猫头猫的 [小红书](https://www.xiaohongshu.com/user/profile/5ce6085200000000050213a6)。
 
-`build.gradle` 的 `debug` 已改为**复用 release 签名**，debug 包可直接覆盖安装正式包，歌单 / 插件 / WebDAV 配置都不会丢。
+## 更新日志
 
-```bash
-./gradlew assembleDebug      # 首次要编译所有 expo 模块的 debug 变体，较慢
-npx react-native start       # Metro
-adb reverse tcp:8081 tcp:8081
-```
-
-> [!WARNING]
-> **debug 构建内存坑**：16 GB 机器用默认 `-Xmx4096m` 编 debug 可能 JVM native OOM 崩溃（`Native memory allocation (malloc) failed`，daemon disappeared）。
-> 解法：`--no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3072m`
+[点击这里](./changelog.md)
 
 ---
 
-## 与上游的差异一览
-
-| 功能 | 上游 | 本仓库 |
-|---|---|---|
-| 横屏分屏 | 无 | 双栏 + 左右可对调 + 启动恢复 |
-| 长按标题回顶 | 无 | 支持 |
-| 正在播放高亮 | 仅改文字颜色 | 图标 + 切歌自动跟随 |
-| 源标签换源 | 需进 ⋮ 菜单 | 点标签直达 |
-| 下载文件管理 | 无 | 数字角标 + 面板（试听/删除/指定） |
-| 同名文件指定 | 无 | MMKV 持久化指定 |
-| WebDAV 歌曲备份 | 无 | 双向增量 + 实时速度 + 可取消 |
-| 歌曲行高 | `rpx(120)` | `rpx(104)` |
-| 面板内列表滚动 | 部分面板失效 | 已修复 |
-
----
-
-## 目录结构（主要改动部分）
-
-```
-src/
-├── components/
-│   ├── mediaItem/
-│   │   ├── musicItem.tsx          # 歌曲行（角标、高亮、点击）
-│   │   └── titleAndTag.tsx        # 标题 + 源标签 + 下载角标
-│   ├── musicList/index.tsx        # 列表（启动定位、切歌跟随、回顶）
-│   └── panels/
-│       ├── base/panelBase.tsx     # 面板容器（滚动修复）
-│       └── types/
-│           ├── switchSource.tsx   # 换源面板
-│           └── downloadFiles.tsx  # 下载文件面板
-├── core/
-│   ├── songBackup.ts              # WebDAV 备份/恢复
-│   └── trackPlayer/index.ts       # 播放（自动下载、artwork 兜底）
-├── pages/
-│   ├── home/
-│   │   ├── index.tsx              # 首页（横屏分屏布局）
-│   │   ├── splitContext.tsx       # 分屏状态
-│   │   └── components/sheetSplitView.tsx
-│   └── setting/settingTypes/songBackupSetting.tsx
-└── utils/
-    ├── mediaUtils.ts              # 下载目录索引与匹配
-    └── songFileOverride.ts        # 指定文件
-```
-
----
-
-## 免责声明
-
-- 本项目仅供学习参考使用，遵循 **AGPL 3.0**，禁止商业用途。
-- 打包、二次分发**请保留代码出处**：<https://github.com/maotoumao/MusicFree>
-- 本软件不集成任何音源，第三方插件及其产生的数据与本软件无关，请合理合法使用并及时删除可能涉及的版权数据。
+本项目仅供学习参考使用，基于 AGPL 3.0 协议开源；请在符合法律法规的情况下合理使用本项目，禁止用于商业目的使用。
