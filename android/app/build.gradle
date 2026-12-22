@@ -1,0 +1,216 @@
+apply plugin: "com.android.application"
+apply plugin: "org.jetbrains.kotlin.android"
+apply plugin: "com.facebook.react"
+
+import groovy.json.JsonSlurper
+
+/**
+ * This is the configuration block to customize your React Native Android app.
+ * By default you don't need to apply any configuration, just uncomment the lines you need.
+ */
+react {
+    // 用 expo CLI 打包：expo 运行时依赖的 polyfill（ReadableStream、EXPO_PUBLIC_* 环境变量等）
+    // 只在 expo CLI 里注入，react-native CLI 打出的包会缺
+    cliFile = new File(["node", "--print", "require.resolve('@expo/cli', { paths: [require.resolve('expo/package.json')] })"].execute(null, rootDir).text.trim())
+    bundleCommand = "export:embed"
+    /* Folders */
+    //   The root of your project, i.e. where "package.json" lives. Default is '../..'
+    // root = file("../../")
+    //   The folder where the react-native NPM package is. Default is ../../node_modules/react-native
+    // reactNativeDir = file("../../node_modules/react-native")
+    //   The folder where the react-native Codegen package is. Default is ../../node_modules/@react-native/codegen
+    // codegenDir = file("../../node_modules/@react-native/codegen")
+    //   The cli.js file which is the React Native CLI entrypoint. Default is ../../node_modules/react-native/cli.js
+    // cliFile = file("../../node_modules/react-native/cli.js")
+
+    /* Variants */
+    //   The list of variants to that are debuggable. For those we're going to
+    //   skip the bundling of the JS bundle and the assets. Default is "debug", "debugOptimized".
+    //   If you add flavors like lite, prod, etc. you'll have to list your debuggableVariants.
+    // debuggableVariants = ["liteDebug", "liteDebugOptimized", "prodDebug", "prodDebugOptimized"]
+
+    /* Bundling */
+    //   A list containing the node command and its flags. Default is just 'node'.
+    // nodeExecutableAndArgs = ["node"]
+    //
+    //   The command to run when bundling. By default is 'bundle'
+    // bundleCommand = "ram-bundle"
+    //
+    //   The path to the CLI configuration file. Default is empty.
+    // bundleConfig = file(../rn-cli.config.js)
+    //
+    //   The name of the generated asset file containing your JS bundle
+    // bundleAssetName = "MyApplication.android.bundle"
+    //
+    //   The entry file for bundle generation. Default is 'index.android.js' or 'index.js'
+    // entryFile = file("../js/MyApplication.android.js")
+    //
+    //   A list of extra flags to pass to the 'bundle' commands.
+    //   See https://github.com/react-native-community/cli/blob/main/docs/commands.md#bundle
+    // extraPackagerArgs = []
+
+    /* Hermes Commands */
+    //   The hermes compiler command to run. By default it is 'hermesc'
+    // hermesCommand = "$rootDir/my-custom-hermesc/bin/hermesc"
+    //
+    //   The list of flags to pass to the Hermes compiler. By default is "-O", "-output-source-map"
+    // hermesFlags = ["-O", "-output-source-map"]
+
+    /* Autolinking */
+    autolinkLibrariesWithApp()
+}
+
+/**
+ * release 是否走 R8 裁剪：同时控制字节码裁剪混淆与资源裁剪，两者必须同开同关
+ */
+def enableReleaseShrinking = true
+
+/**
+ * The preferred build flavor of JavaScriptCore (JSC)
+ *
+ * For example, to use the international variant, you can use:
+ * `def jscFlavor = io.github.react-native-community:jsc-android-intl:2026004.+`
+ *
+ * The international variant includes ICU i18n library and necessary data
+ * allowing to use e.g. `Date.toLocaleString` and `String.localeCompare` that
+ * give correct results when using with locales other than en-US. Note that
+ * this variant is about 6MiB larger per architecture than default.
+ */
+def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
+
+def keystoreProperties = new Properties()
+def keystorePropertiesFile = rootProject.file('keystore.properties')
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+}
+
+static def getVersion() {
+    def inputFile = new File("../package.json")
+    def packageJson = new JsonSlurper().parseText(inputFile.text)
+    return packageJson["version"]
+}
+
+/**
+ * versionCode 由 package.json 版本号推出，每次发版递增，供 Obtainium 等按 versionCode 判断更新的工具识别（#749）
+ * 400000 + 主版本×10000 + 次版本×100 + 修订号：1.0.2 → 410002；必须大于 0.x～1.0.1 固定用过的 400011，才能覆盖安装
+ * 所有架构包共用同一个值（不加架构后缀），同一版本的 universal / 单架构包之间仍可互相覆盖安装；预发布与正式版同号
+ */
+static def versionCodeOf(String version) {
+    def match = version =~ /^(\d+)\.(\d+)\.(\d+)/
+    if (!match.find()) {
+        throw new GradleException("package.json 版本号不是 x.y.z：${version}")
+    }
+    def (major, minor, patch) = (1..3).collect { match.group(it).toInteger() }
+    if (minor > 99 || patch > 99) {
+        throw new GradleException("次版本号和修订号不能超过 99：${version}")
+    }
+    def code = 400000 + major * 10000 + minor * 100 + patch
+    if (code <= 400011) {
+        throw new GradleException("versionCode ${code} 必须大于旧版固定值 400011")
+    }
+    return code
+}
+
+def appVersion = getVersion()
+def appVersionCode = versionCodeOf(appVersion)
+
+android {
+    ndkVersion rootProject.ext.ndkVersion
+    buildToolsVersion rootProject.ext.buildToolsVersion
+    compileSdk rootProject.ext.compileSdkVersion
+
+    // CMakeLists.txt 的路径由 React Native Gradle 插件注入，这里只固定版本
+    externalNativeBuild {
+        cmake {
+            version rootProject.ext.cmakeVersion
+        }
+    }
+
+    namespace "fun.upup.musicfree"
+    defaultConfig {
+        applicationId "fun.upup.musicfree"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode appVersionCode
+        versionName appVersion
+    }
+    signingConfigs {
+        debug {
+            storeFile file('debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+        release {
+            if (keystoreProperties['RELEASE_STORE_FILE']) {
+                storeFile file(keystoreProperties['RELEASE_STORE_FILE'])
+                storePassword keystoreProperties['RELEASE_STORE_PASSWORD']
+                keyAlias keystoreProperties['RELEASE_KEY_ALIAS']
+                keyPassword keystoreProperties['RELEASE_KEY_PASSWORD']
+            }
+        }
+    }
+    // native 库压缩打包、安装时解压（原 manifest 的 extractNativeLibs="true"；AGP 9 禁止在 manifest 显式声明）
+    packaging {
+        jniLibs {
+            useLegacyPackaging true
+        }
+    }
+    def enabledAbis = (findProperty('reactNativeArchitectures') ?: 'armeabi-v7a,arm64-v8a,x86,x86_64')
+        .toString()
+        .split(',')
+        .collect { it.trim() }
+        .findAll { !it.isEmpty() }
+
+    splits {
+        abi {
+            reset()
+            enable true
+            // 仅多 ABI 构建时生成 universal APK，单 ABI 构建避免产出两份相同包
+            universalApk enabledAbis.size() > 1
+            include(*enabledAbis)
+        }
+    }
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
+        release {
+            // Caution! In production, you need to generate your own keystore file.
+            // see https://reactnative.dev/docs/signed-apk-android.
+            signingConfig signingConfigs.release
+            minifyEnabled enableReleaseShrinking
+            // 资源裁剪依赖 R8 的可达性分析，只在 minify 开启时生效
+            shrinkResources enableReleaseShrinking
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+        }
+    }
+}
+
+dependencies {
+    // The version of react-native is set by the React Native Gradle Plugin
+    implementation("com.facebook.react:react-android")
+
+    // 音频 tag 读写引擎（TagLib + JNI + AudioTagStore，RN-free 库模块）
+    implementation project(':audiotags')
+
+    // 音效引擎（预编译 libaudiofx.so + Kotlin 绑定，RN-free 库模块）；播放管线接入在 app 的 audio/fx
+    implementation project(':audiofx')
+
+    // Media3 (ExoPlayer + MediaSession)。
+    def media3Version = "1.10.1"
+    implementation("androidx.media3:media3-exoplayer:$media3Version")
+    implementation("androidx.media3:media3-exoplayer-hls:$media3Version")
+    implementation("androidx.media3:media3-exoplayer-dash:$media3Version")
+    implementation("androidx.media3:media3-session:$media3Version")
+    implementation("androidx.media3:media3-datasource-okhttp:$media3Version")
+
+    // 纯逻辑的 JVM 单测（小部件取色 / 布局取舍等），不进 APK
+    testImplementation("junit:junit:4.13.2")
+
+    if (hermesEnabled.toBoolean()) {
+        implementation("com.facebook.react:hermes-android")
+    } else {
+        implementation jscFlavor
+    }
+}
