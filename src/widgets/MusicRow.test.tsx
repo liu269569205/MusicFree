@@ -33,11 +33,19 @@ jest.mock('@/core/mediaMeta', () => ({ useHasLocalFile: () => false }));
 jest.mock('@/widgets/overlays/SwitchSourcePanel', () => ({
     showSwitchSourcePanel: jest.fn(),
 }));
+jest.mock('@/widgets/overlays/DownloadFilesPanel', () => ({
+    showDownloadFilesPanel: jest.fn(),
+}));
+jest.mock('@/core/songFiles', () => ({ useSongFileCount: () => 0 }));
 jest.mock('@/core/player', () => ({
     player: { play: jest.fn(() => Promise.resolve()) },
     useIsCurrentMusic: () => false,
 }));
-jest.mock('@/design', () => ({ space: { xl: 24, lg: 16 } }));
+jest.mock('@/design', () => ({
+    radius: { full: 999 },
+    space: { xl: 24, lg: 16, xs: 4 },
+    useColors: () => ({ primarySoft: '#eee', primary: '#f60' }),
+}));
 jest.mock('@/i18n', () => ({
     useT: () => (key: string, params?: Record<string, unknown>) =>
         `${key}${params ? JSON.stringify(params) : ''}`,

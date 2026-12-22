@@ -8,10 +8,12 @@ import { Tag } from '@/components/ui/Tag';
 import { Text } from '@/components/ui/Text';
 import { useHasLocalFile } from '@/core/mediaMeta';
 import { player, useIsCurrentMusic } from '@/core/player';
-import { space } from '@/design';
+import { useSongFileCount } from '@/core/songFiles';
+import { radius, space, useColors } from '@/design';
 import { useT } from '@/i18n';
 import { isLocalPlatform } from '@/utils/media';
 import { firstNonBlank } from '@/utils/text';
+import { showDownloadFilesPanel } from '@/widgets/overlays/DownloadFilesPanel';
 import { showSwitchSourcePanel } from '@/widgets/overlays/SwitchSourcePanel';
 
 import type { MusicItem } from '@/types';
@@ -29,6 +31,8 @@ interface MusicRowProps {
      * 缺省只试听别源版本（搜索结果 / 本地库 / 下载 / 历史这类没有歌单成员身份的列表）
      */
     playlistId?: string | null;
+    /** 超密排（横屏分屏歌曲栏用）：只压上下内距，一屏多显示几行 */
+    compact?: boolean;
 }
 
 /**
@@ -41,8 +45,10 @@ export function MusicRow({
     onPress,
     onMore,
     playlistId,
+    compact,
 }: MusicRowProps) {
     const t = useT();
+    const colors = useColors();
     const isCurrent = useIsCurrentMusic(item);
     /**
      * 「已下载」标志：**非本地来源** + 设备上有文件
@@ -61,6 +67,9 @@ export function MusicRow({
     });
     const isLocalSource = isLocalPlatform(item.platform);
     const showDownloadedMark = !isLocalSource && hasLocalFile;
+    // 下载目录里的宽匹配文件数（数字角标）：本地扫描文件不显示
+    const songFileCount = useSongFileCount(item);
+    const showFileBadge = !isLocalSource && songFileCount > 0;
     // 本地扫描文件的平台没有可换的「其他来源」，源标签保持纯展示
     const canSwitchSource = !isLocalSource;
 
@@ -77,6 +86,9 @@ export function MusicRow({
         subtitle,
         item.platform,
         showDownloadedMark ? t('musicRow.a11y.downloaded') : '',
+        showFileBadge
+            ? t('musicRow.a11y.downloadFiles', { count: songFileCount })
+            : '',
     ]
         .filter(Boolean)
         .join('，');
@@ -84,6 +96,7 @@ export function MusicRow({
     return (
         <ListItem
             selected={isCurrent}
+            compact={compact}
             leading={
                 position != null ? (
                     <View style={styles.positionSlot}>
@@ -112,6 +125,35 @@ export function MusicRow({
                     >
                         {title}
                     </Text>
+                    {showFileBadge ? (
+                        /*
+                         * 本地下载文件数角标：点按打开文件面板切换使用哪个文件。
+                         * 同样用底层 responder 接管，避免被外层 ListItem 的按压吃掉
+                         */
+                        <View
+                            style={[
+                                styles.fileBadge,
+                                { backgroundColor: colors.primarySoft },
+                            ]}
+                            onStartShouldSetResponder={() => true}
+                            onResponderRelease={() =>
+                                showDownloadFilesPanel({ item })
+                            }
+                            accessible
+                            accessibilityRole="button"
+                            accessibilityLabel={t(
+                                'musicRow.a11y.downloadFiles',
+                                { count: songFileCount },
+                            )}
+                            onAccessibilityTap={() =>
+                                showDownloadFilesPanel({ item })
+                            }
+                        >
+                            <Text size="xs" color="primary" weight="medium">
+                                {songFileCount}
+                            </Text>
+                        </View>
+                    ) : null}
                     <View style={styles.tagSlot}>
                         {canSwitchSource ? (
                             /*
@@ -221,6 +263,15 @@ const styles = StyleSheet.create({
     },
     /** 源标签命中区：垂直居中到行高，不撑高标题行 */
     tagPressable: {
+        justifyContent: 'center',
+    },
+    /** 本地下载文件数角标：小圆角药丸，不挤占标题（标题 flex:1 可压缩） */
+    fileBadge: {
+        minWidth: 20,
+        paddingHorizontal: space.xs,
+        paddingVertical: 1,
+        borderRadius: radius.full,
+        alignItems: 'center',
         justifyContent: 'center',
     },
 });

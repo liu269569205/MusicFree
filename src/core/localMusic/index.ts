@@ -1235,6 +1235,8 @@ export {
 
 export { DEFAULT_SORT } from './types';
 export { migrateLegacyDownloads } from './legacyDownload';
+/** 下载目录文件试听时复用本地曲库的同一身份算法（路径 → MD5），避免收藏/历史分裂 */
+export { localRefOfPath } from './localFileTransform';
 
 export type {
     ILocalMusic,
