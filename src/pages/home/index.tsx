@@ -26,7 +26,7 @@ import { MusicBar } from '@/widgets/MusicBar';
 import { showTextPromptPanel } from '@/widgets/overlays/TextPromptPanel';
 
 import { HomeBottomInset } from './components/HomeBottomInset';
-import { HomeEntries } from './components/HomeEntries';
+import { CompactHomeEntries, HomeEntries } from './components/HomeEntries';
 import { PlaylistTabs, type PlaylistTab } from './components/PlaylistTabs';
 import { SearchEntry } from './components/SearchEntry';
 import { SplitPlaylistPane } from './components/SplitPlaylistPane';
@@ -178,6 +178,7 @@ export default function HomeScreen() {
                     isLandscape
                         ? [
                               {
+                                  icon: 'repeat',
                                   label: t('home.split.toggleSides'),
                                   onPress: toggleSides,
                               },
@@ -195,14 +196,24 @@ export default function HomeScreen() {
                     showsVerticalScrollIndicator={false}
                     contentContainerStyle={styles.content}
                     ListHeaderComponent={
-                        <View style={styles.header}>
-                            <HomeEntries />
-                            {constrain ? (
-                                <View style={styles.constrained}>{tabs}</View>
-                            ) : (
-                                tabs
-                            )}
-                        </View>
+                        isLandscape ? (
+                            // 横屏一栏放不下带文字的卡片：入口压成图标条，与「我的 / 收藏」并排一行
+                            <View style={styles.splitHeader}>
+                                <CompactHomeEntries />
+                                <View style={styles.splitTabs}>{tabs}</View>
+                            </View>
+                        ) : (
+                            <View style={styles.header}>
+                                <HomeEntries />
+                                {constrain ? (
+                                    <View style={styles.constrained}>
+                                        {tabs}
+                                    </View>
+                                ) : (
+                                    tabs
+                                )}
+                            </View>
+                        )
                     }
                     ListEmptyComponent={
                         <ContentUnavailable
@@ -290,6 +301,16 @@ const styles = StyleSheet.create({
     header: {
         gap: space.xl,
         paddingBottom: space.sm,
+    },
+    /** 横屏 header：图标入口条 + Tab 同一行，整行不再被两行卡片吃掉 */
+    splitHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingBottom: space.sm,
+    },
+    splitTabs: {
+        flex: 1,
+        minWidth: 0,
     },
     /** 宽屏下把行 / Tab 收窄居中；手机上这一层压根不会挂 */
     constrained: {

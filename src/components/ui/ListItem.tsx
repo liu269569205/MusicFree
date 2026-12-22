@@ -23,6 +23,11 @@ interface ListItemProps {
     selected?: boolean;
     /** 密集档：单行文本、需要一屏看更多的列表（如播放队列）用；行更矮、上下内距更小 */
     dense?: boolean;
+    /**
+     * 超密档：横屏分屏歌曲栏这类「一屏要完整塞下 6+ 行」的窄高场景
+     * 只压上下内距与最小行高，字号 / 两行结构不变
+     */
+    compact?: boolean;
     onPress?: () => void;
     onLongPress?: () => void;
     /** 整行可点时的读屏名称；标题为组合节点时系统难以自动拼名，调用方应显式传 */
@@ -46,6 +51,7 @@ export function ListItem({
     trailingInline = false,
     selected = false,
     dense = false,
+    compact = false,
     onPress,
     onLongPress,
     accessibilityLabel,
@@ -71,7 +77,14 @@ export function ListItem({
             <View style={styles.content}>
                 {title}
                 {subtitle != null ? (
-                    <View style={styles.subtitle}>{subtitle}</View>
+                    <View
+                        style={[
+                            styles.subtitle,
+                            compact ? styles.subtitleCompact : null,
+                        ]}
+                    >
+                        {subtitle}
+                    </View>
                 ) : null}
             </View>
             {inlineTrailing ? (
@@ -97,6 +110,7 @@ export function ListItem({
             style={[
                 styles.row,
                 dense ? styles.rowDense : null,
+                compact ? styles.rowCompact : null,
                 selected ? { backgroundColor: colors.primarySoft } : null,
                 disabled ? { opacity: opacity.disabled } : null,
             ]}
@@ -132,6 +146,7 @@ export function ListItem({
                         styles.body,
                         bodyStyle,
                         dense ? styles.bodyDense : null,
+                        compact ? styles.bodyCompact : null,
                     ]}
                 >
                     {bodyInner}
@@ -164,6 +179,10 @@ const styles = StyleSheet.create({
     rowDense: {
         minHeight: layout.listRowDenseMinHeight,
     },
+    // 超密档：行高交给内容与尾部命中区自然撑开（尾部 IconButton 44dp 为下限）
+    rowCompact: {
+        minHeight: 40,
+    },
     body: {
         flex: 1,
         flexDirection: 'row',
@@ -172,6 +191,9 @@ const styles = StyleSheet.create({
     },
     bodyDense: {
         paddingVertical: space.sm,
+    },
+    bodyCompact: {
+        paddingVertical: space.xs,
     },
     bodyPadFull: {
         paddingHorizontal: layout.screenGutter,
@@ -188,6 +210,9 @@ const styles = StyleSheet.create({
     },
     subtitle: {
         marginTop: space.xs,
+    },
+    subtitleCompact: {
+        marginTop: 0,
     },
     trailing: {
         justifyContent: 'center',

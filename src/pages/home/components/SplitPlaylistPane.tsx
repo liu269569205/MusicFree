@@ -3,18 +3,23 @@
  * 顶部只有一行标题 + 曲数；长按标题回到列表顶部；列表带定位浮标 / 切歌跟随 / 换源
  * 启动恢复时首次就绪自动定位到正在播放那行（autoLocate），之后切换歌单不抢滚动位置
  */
+import { useNavigation } from '@react-navigation/native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ContentUnavailable } from '@/components/ui/ContentUnavailable';
+import { IconButton } from '@/components/ui/IconButton';
 import { MediaList } from '@/components/ui/MediaList';
 import { Spinner } from '@/components/ui/Spinner';
 import { Text } from '@/components/ui/Text';
+import { download } from '@/core/download';
 import { errorLog } from '@/core/errorLog';
-import { player } from '@/core/player';
+import { player, useHasCurrentMusic } from '@/core/player';
 import { playlist, useLoadedPlaylistDetail } from '@/core/playlist';
-import { space } from '@/design';
+import { songFiles } from '@/core/songFiles';
+import { layout, space } from '@/design';
+import { useCompactHeight } from '@/hooks/useCompactHeight';
 import { useT } from '@/i18n';
 import { mediaKey } from '@/utils/media';
 import { useCurrentMusicKey } from '@/widgets/hooks/useCurrentMusicKey';
@@ -40,9 +45,13 @@ export function SplitPlaylistPane({
     autoLocate = false,
 }: SplitPlaylistPaneProps) {
     const t = useT();
+    const navigation = useNavigation();
     const insets = useSafeAreaInsets();
     const currentKey = useCurrentMusicKey();
     const detail = useLoadedPlaylistDetail(playlistId);
+    // 右栏（首页主栏）底部常驻迷你播放条；左栏没有它，底部垫片要自己留出同高
+    const hasCurrent = useHasCurrentMusic();
+    const compactHeight = useCompactHeight();
     // phase 绑定发起时的 id：切歌单当帧不泄露上一个歌单的状态
     const [loaded, setLoaded] = useState<{ id: string; phase: LoadPhase }>({
         id: playlistId,
@@ -115,6 +124,20 @@ export function SplitPlaylistPane({
         (item: MusicItem) => {
             const list = detail?.musicList ?? [];
             player.replaceQueueAndPlay(item, list).catch(() => {});
+            // 首页歌单列表点播即入队下载：下载完成由容器通知文件索引重扫，角标随之出现。
+            // 只有这一处接了自动下载，搜索页等其它列表点播不受影响。
+            // 下载目录里已经有这首歌的文件（含被改名 / 挪过、靠同名兜底播起来的）就不再下：
+            // 再下一份只会多出 `歌名 (1).mp3`，用户要的是「有文件就播本地，没有才补下」
+            songFiles
+                .getMatchedFiles(item, false)
+                .then(files => {
+                    if (files.length === 0) {
+                        download.enqueue([item]);
+                    }
+                })
+                .catch(() => {
+                    download.enqueue([item]);
+                });
         },
         [detail],
     );
@@ -127,6 +150,13 @@ export function SplitPlaylistPane({
         },
         [playlistId],
     );
+    // 横屏歌单栏是紧凑列表，没有详情页那套标题栏菜单；「批量管理」单独给一个入口（同详情页的 ⋮ 项）
+    const openMultiSelect = useCallback(() => {
+        navigation.navigate('MusicSelection', {
+            kind: 'localPlaylist',
+            playlistId,
+        });
+    }, [navigation, playlistId]);
     const renderItem = useCallback(
         ({ item, index }: { item: MusicItem; index: number }) => (
             <MusicRow
@@ -135,6 +165,7 @@ export function SplitPlaylistPane({
                 onPress={playFrom}
                 onMore={openMenu}
                 playlistId={playlistId}
+                compact
             />
         ),
         [playFrom, openMenu, playlistId],
@@ -145,6 +176,15 @@ export function SplitPlaylistPane({
             ? t('media.favoritePlaylist')
             : detail.title.trim() || t('media.unknownTitle')
         : '';
+    // 左栏底部垫片与右栏对齐：右栏底下压着迷你播放条（高度随矮窗档变化），左栏列表底部要留出同高，
+    // 否则最后一行会一直滑到系统底栏（车机 dock / 手势条）里被盖住
+    const bottomPad =
+        insets.bottom +
+        (hasCurrent
+            ? compactHeight
+                ? layout.miniPlayerCompactHeight
+                : layout.miniPlayerHeight
+            : 0);
 
     return (
         <View style={styles.root}>
@@ -176,6 +216,15 @@ export function SplitPlaylistPane({
                         })}
                     </Text>
                 ) : null}
+                {detail && detail.musicList.length > 0 ? (
+                    <IconButton
+                        icon="list-checks"
+                        accessibilityLabel={t(
+                            'musicCollectionDetail.batchManage',
+                        )}
+                        onPress={openMultiSelect}
+                    />
+                ) : null}
             </View>
             {phase === 'loading' ? (
                 <View style={styles.center}>
@@ -202,7 +251,7 @@ export function SplitPlaylistPane({
                     locateKey={currentKey}
                     scrollToTopSignal={scrollTopSignal}
                     locateSignal={autoLocate ? locateSignal : undefined}
-                    contentContainerStyle={{ paddingBottom: insets.bottom }}
+                    contentContainerStyle={{ paddingBottom: bottomPad }}
                     empty={{
                         icon: 'list-music',
                         title: t('home.split.emptyTitle'),
