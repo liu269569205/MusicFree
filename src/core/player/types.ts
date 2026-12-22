@@ -1,3 +1,4 @@
+import type { LocalFileOverrideSource } from './sourceResolver';
 import type { IConfig } from '@/core/config';
 import type { IMediaMeta } from '@/core/mediaMeta';
 import type { IPluginManager } from '@/core/plugin';
@@ -212,4 +213,6 @@ export interface PlayerDeps {
     config: IConfig;
     /** 读本地 / 已下载路径（无本地文件时为空） */
     mediaMeta: IMediaMeta;
+    /** 用户手动指定使用的本地文件（可选；缺省按锚点自动匹配） */
+    songFiles?: LocalFileOverrideSource;
 }

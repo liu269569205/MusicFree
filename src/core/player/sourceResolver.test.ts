@@ -77,6 +77,8 @@ function createResolver(over: {
     localFiles?: ReturnType<IMediaMeta['getLocalFiles']>;
     /** 相似歌兜底可用的其它插件（给了即打开兜底开关） */
     similarPlugins?: Plugin[];
+    /** 「同名文件」兜底返回值（默认没有同名文件） */
+    sameNamePath?: string | null;
 }) {
     const config = {
         get: (key: string) => {
@@ -89,12 +91,14 @@ function createResolver(over: {
             return undefined;
         },
     } as unknown as IConfig;
+    const setLocalPath = jest.fn();
     const mediaMeta = {
         getLocalFiles: () =>
             over.localFiles ??
             (over.localPath
                 ? [{ path: over.localPath, quality: over.localQuality }]
                 : []),
+        setLocalPath,
     } as unknown as IMediaMeta;
     const resolveWith = jest.fn(
         async (
@@ -125,13 +129,27 @@ function createResolver(over: {
         getAll: () => over.similarPlugins ?? [],
         isEnabled: () => true,
     } as unknown as IPluginManager;
+    const findLocalFileBySong = jest.fn(async () => over.sameNamePath ?? null);
+    const setOverride = jest.fn();
     const resolver = new SourceResolver({
         pluginManager: plugins,
         mediaMeta,
         config,
         cache,
+        songFiles: {
+            getOverride: () => null,
+            findLocalFileBySong: findLocalFileBySong,
+            setOverride,
+        },
     });
-    return { resolver, resolveWith, rememberStreamType };
+    return {
+        resolver,
+        resolveWith,
+        rememberStreamType,
+        findLocalFileBySong,
+        setOverride,
+        setLocalPath,
+    };
 }
 
 /** 把订阅推到某个网络归类（模拟 netinfo 首报） */
@@ -401,6 +419,129 @@ describe('本地文件候选', () => {
             JSON.stringify([item.platform, item.id, 'high']),
             'progressive',
         );
+    });
+});
+
+describe('同名文件兜底', () => {
+    it('锚点文件已不存在时按歌名命中下载目录里的同名文件', async () => {
+        const sameName = '/music/song-artist.mp3';
+        const {
+            resolver,
+            resolveWith,
+            rememberStreamType,
+            findLocalFileBySong,
+            setOverride,
+            setLocalPath,
+        } = createResolver({
+            localPath: '/download/old - name.mp3',
+            sameNamePath: sameName,
+            cachedUrl: 'https://cdn/online.mp3',
+        });
+        reportNetwork('nonCellular');
+        exists.mockImplementation(async path => path === sameName);
+
+        const outcome = await resolver.resolve(item, 'high');
+
+        expect(outcome).toMatchObject({
+            ok: true,
+            source: {
+                source: { url: `file://${sameName}` },
+                streamType: 'progressive',
+                quality: 'high',
+            },
+        });
+        expect(findLocalFileBySong).toHaveBeenCalledWith(item);
+        expect(rememberStreamType).toHaveBeenCalledWith(
+            JSON.stringify([item.platform, item.id, 'high']),
+            'progressive',
+        );
+        // 命中即自动关联：写锚点 + 记指定使用文件，下次解析不必再靠同名兜底
+        expect(setLocalPath).toHaveBeenCalledWith(item, sameName);
+        expect(setOverride).toHaveBeenCalledWith(item, sameName);
+        expect(resolveWith).not.toHaveBeenCalled();
+    });
+
+    it('同名命中的文件其实也不在时照常落回联网解析', async () => {
+        const { resolver, resolveWith, findLocalFileBySong } = createResolver({
+            localPath: '/download/old.mp3',
+            sameNamePath: '/music/gone.mp3',
+            cachedUrl: 'https://cdn/online.mp3',
+        });
+        reportNetwork('nonCellular');
+        exists.mockResolvedValue(false);
+
+        expect(await resolver.resolve(item, 'standard')).toMatchObject({
+            ok: true,
+            source: { source: { url: 'https://cdn/online.mp3' } },
+        });
+        expect(findLocalFileBySong).toHaveBeenCalledTimes(1);
+        expect(exists).toHaveBeenCalledWith('/music/gone.mp3');
+        expect(resolveWith).toHaveBeenCalledTimes(1);
+    });
+
+    it('没有同名文件时不额外探测，直接走联网', async () => {
+        const {
+            resolver,
+            resolveWith,
+            findLocalFileBySong,
+            setOverride,
+            setLocalPath,
+        } = createResolver({
+            cachedUrl: 'https://cdn/online.mp3',
+        });
+        reportNetwork('nonCellular');
+
+        expect(await resolver.resolve(item, 'standard')).toMatchObject({
+            ok: true,
+            source: { source: { url: 'https://cdn/online.mp3' } },
+        });
+        expect(findLocalFileBySong).toHaveBeenCalledWith(item);
+        expect(exists).not.toHaveBeenCalled();
+        expect(resolveWith).toHaveBeenCalledTimes(1);
+        // 没找到同名文件时不写任何关联
+        expect(setLocalPath).not.toHaveBeenCalled();
+        expect(setOverride).not.toHaveBeenCalled();
+    });
+
+    it('同名兜底查找超时按没有处理，不拖住联网解析', async () => {
+        jest.useFakeTimers();
+        try {
+            const { resolver, resolveWith, findLocalFileBySong } =
+                createResolver({ cachedUrl: 'https://cdn/online.mp3' });
+            reportNetwork('nonCellular');
+            findLocalFileBySong.mockImplementationOnce(
+                () => new Promise<string | null>(() => undefined),
+            );
+
+            const pending = resolver.resolve(item, 'standard');
+            await jest.advanceTimersByTimeAsync(3000);
+
+            expect(await pending).toMatchObject({
+                ok: true,
+                source: { source: { url: 'https://cdn/online.mp3' } },
+            });
+            expect(resolveWith).toHaveBeenCalledTimes(1);
+            expect(jest.getTimerCount()).toBe(0);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('移动网络下同名兜底命中也照本地文件放行', async () => {
+        const sameName = '/music/song-artist.mp3';
+        const { resolver, resolveWith } = createResolver({
+            sameNamePath: sameName,
+            cachedUrl: 'https://cdn/online.mp3',
+        });
+        reportNetwork('cellular');
+        exists.mockImplementation(async path => path === sameName);
+
+        expect(await resolver.resolve(item, 'standard')).toMatchObject({
+            ok: true,
+            source: { source: { url: `file://${sameName}` } },
+        });
+        expect(fetchNetwork).not.toHaveBeenCalled();
+        expect(resolveWith).not.toHaveBeenCalled();
     });
 });
 

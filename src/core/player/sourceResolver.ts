@@ -24,7 +24,7 @@ import type { IConfig } from '@/core/config';
 import type { IMediaMeta } from '@/core/mediaMeta';
 import type { IPluginManager, Plugin } from '@/core/plugin';
 import type { NetworkClass } from '@/infra/network';
-import type { MediaSource, MusicItem, QualityKey } from '@/types';
+import type { MediaRef, MediaSource, MusicItem, QualityKey } from '@/types';
 
 /** 相似歌搜索时每个插件取前几条候选 */
 const SIMILAR_CANDIDATES = 2;
@@ -40,6 +40,9 @@ const RESOLVE_BUDGET_MS = 20000;
 
 /** 本地文件存在性探测的上限（毫秒）：本地盘应瞬回，超过就当不可用、别拖垮整次解析 */
 const LOCAL_PROBE_TIMEOUT_MS = 1500;
+
+/** 「同名文件」兜底查找（扫下载目录 + 宽匹配）的上限（毫秒） */
+const LOCAL_MATCH_TIMEOUT_MS = 3000;
 
 /** 网络归类补查的上限（毫秒）：桥挂死不能把整次解析拖到原生兜底才失败 */
 const NETWORK_PROBE_TIMEOUT_MS = 1500;
@@ -179,11 +182,27 @@ function buildAudioSource(ms: MediaSource): AudioSource | null {
     };
 }
 
+/** 用户手动指定使用的本地文件查询（结构由 core/songFiles 实现；缺省按自动匹配） */
+export interface LocalFileOverrideSource {
+    getOverride(ref: MediaRef): string | null;
+    /**
+     * 本地锚点全部失效时的「同名文件」兜底：按歌名（+歌手）在下载目录里找一份文件，没有则返回 null
+     * 可选：未实现时不做该兜底（直接落回联网解析）
+     */
+    findLocalFileBySong?(song: {
+        title?: unknown;
+        artist?: unknown;
+    }): Promise<string | null>;
+    /** 写入「指定使用文件」（同名兜底命中后自动关联用）；可选 */
+    setOverride?(ref: MediaRef, path: string): void;
+}
+
 export interface SourceResolverDeps {
     pluginManager: IPluginManager;
     mediaMeta: IMediaMeta;
     config: IConfig;
     cache: SourceCache;
+    songFiles?: LocalFileOverrideSource;
 }
 
 export interface ResolveOptions {
@@ -225,12 +244,14 @@ export class SourceResolver {
     readonly #cache: SourceCache;
     /** 当前网络归类；订阅首报到达前是 unknown，届时按需现查一次 */
     #network: NetworkClass = 'unknown';
+    readonly #songFiles?: LocalFileOverrideSource;
 
     constructor(deps: SourceResolverDeps) {
         this.#plugins = deps.pluginManager;
         this.#mediaMeta = deps.mediaMeta;
         this.#config = deps.config;
         this.#cache = deps.cache;
+        this.#songFiles = deps.songFiles;
         // 单例常驻，退订函数不保留
         onNetworkClassChange(next => {
             this.#network = next;
@@ -247,19 +268,31 @@ export class SourceResolver {
         const cacheKey = sourceCacheKey(item, quality);
         // 总预算在任何 I/O 之前起算：本地探测也是 I/O，不能白送它一段不计时的时间
         const deadline = Date.now() + RESOLVE_BUDGET_MS;
-        // 显式路径优先，其次下载、扫描候选；同路径只探测一次，保留已知音质
+        // 优先级：用户指定文件 > 本次显式偏好路径 > 下载锚点 > 扫描锚点；同路径只探测一次，保留已知音质
         const preferredLocalPath = opts?.preferredLocalPath;
         const anchored = this.#mediaMeta.getLocalFiles(item);
-        const localCandidates = [
-            ...(preferredLocalPath
-                ? [
-                      anchored.find(
-                          local => local.path === preferredLocalPath,
-                      ) ?? { path: preferredLocalPath, quality: undefined },
-                  ]
-                : []),
-            ...anchored.filter(local => local.path !== preferredLocalPath),
-        ];
+        const overridePath = this.#songFiles?.getOverride(item) ?? null;
+        const ordered: { path: string; quality?: QualityKey }[] = [];
+        if (overridePath) {
+            ordered.push({ path: overridePath });
+        }
+        if (preferredLocalPath) {
+            ordered.push(
+                anchored.find(local => local.path === preferredLocalPath) ?? {
+                    path: preferredLocalPath,
+                    quality: undefined,
+                },
+            );
+        }
+        ordered.push(...anchored);
+        const seenPaths = new Set<string>();
+        const localCandidates = ordered.filter(local => {
+            if (seenPaths.has(local.path)) {
+                return false;
+            }
+            seenPaths.add(local.path);
+            return true;
+        });
         for (const local of localCandidates) {
             if (!(await fileExists(local.path, deadline - Date.now()))) {
                 continue;
@@ -273,6 +306,22 @@ export class SourceResolver {
                     streamType: StreamType.Progressive,
                     // 本地文件的实际音质；扫描来的文件无音质档概念，此时回显请求档
                     quality: local.quality ?? quality,
+                },
+            };
+        }
+        // 锚点文件全都不在了（用户在文件管理器里改了名 / 挪了位置）：按歌名在下载目录里找同名文件兜底，
+        // 命中即把这份文件记成这首歌的本地关联，下次解析直接命中
+        const sameNamePath = await this.#findSameNameLocalFile(item, deadline);
+        if (sameNamePath) {
+            this.#associateLocalFile(item, sameNamePath);
+            this.#cache.rememberStreamType(cacheKey, StreamType.Progressive);
+            return {
+                ok: true,
+                source: {
+                    source: { url: localAnchorToUri(sameNamePath) },
+                    streamType: StreamType.Progressive,
+                    // 同名兜底来的文件没有音质档概念，回显请求档
+                    quality,
                 },
             };
         }
@@ -311,6 +360,51 @@ export class SourceResolver {
     /** 设置里是否开启了「播放失败时尝试更换音源」 */
     similarFallbackEnabled(): boolean {
         return this.#config.get('basic.tryChangeSourceWhenPlayFail') ?? false;
+    }
+
+    /**
+     * 按歌名（+歌手）在下载目录里找一份存在的同名文件
+     * 查不到 / 超时 / 探测失败一律当「没有」，让解析照常落回联网；不写任何持久化
+     */
+    async #findSameNameLocalFile(
+        item: MusicItem,
+        deadline: number,
+    ): Promise<string | null> {
+        const finder = this.#songFiles;
+        if (!finder?.findLocalFileBySong) {
+            return null;
+        }
+        const budget = Math.min(LOCAL_MATCH_TIMEOUT_MS, deadline - Date.now());
+        if (budget <= 0) {
+            return null;
+        }
+        let path: string | null = null;
+        try {
+            path = await withTimeout(finder.findLocalFileBySong(item), budget);
+        } catch {
+            return null;
+        }
+        if (!path) {
+            return null;
+        }
+        return (await fileExists(path, deadline - Date.now())) ? path : null;
+    }
+
+    /**
+     * 同名兜底命中后把这份文件记成这首歌的本地关联：写播放锚点 + 「指定使用文件」
+     * 下次解析直接命中它，文件面板也能标出当前用的是哪一份；写失败只影响下次还要再查一遍，不影响本次播放
+     */
+    #associateLocalFile(item: MusicItem, path: string): void {
+        try {
+            this.#mediaMeta.setLocalPath(item, path);
+        } catch {
+            // 锚点写不进去：下次播放仍需同名兜底，可接受
+        }
+        try {
+            this.#songFiles?.setOverride?.(item, path);
+        } catch {
+            // 同上
+        }
     }
 
     /**

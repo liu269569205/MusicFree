@@ -122,6 +122,7 @@ export class Player implements IPlayer {
             mediaMeta: deps.mediaMeta,
             config: deps.config,
             cache: this.#cache,
+            songFiles: deps.songFiles,
         });
         this.#slots = new SlotController({
             resolver: this.#resolver,
