@@ -177,6 +177,13 @@ export interface ConfigSchema {
     'webdav.url': string;
     'webdav.username': string;
     'webdav.password': string;
+
+    // —— 歌曲备份（独立于通用 WebDAV 配置；凭据同样不入备份文件）——
+    'songBackup.webdav.url': string;
+    'songBackup.webdav.username': string;
+    'songBackup.webdav.password': string;
+    /** 远端歌曲目录，空串回落到默认值 */
+    'songBackup.webdav.path': string;
 }
 
 export type ConfigKey = keyof ConfigSchema;
@@ -260,6 +267,7 @@ export const configDefaults: Partial<ConfigSchema> = {
     // lastCustomMinutes 不列默认 → 未用过自定义时读回 undefined，面板不显示「上次」
     'sleepTimer.waitForCurrentEnd': true,
     'cast.lastDevice': null,
+    'songBackup.webdav.path': '/MusicFree/SongBackup',
 };
 
 function isCastLastDevice(
@@ -401,6 +409,10 @@ export const configRules = {
     'webdav.url': isNonEmptyString,
     'webdav.username': isString,
     'webdav.password': isString,
+    'songBackup.webdav.url': isNonEmptyString,
+    'songBackup.webdav.username': isString,
+    'songBackup.webdav.password': isString,
+    'songBackup.webdav.path': isString,
 } satisfies {
     [K in ConfigKey]: (value: unknown) => value is ConfigSchema[K];
 };

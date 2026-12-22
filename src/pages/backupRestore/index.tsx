@@ -12,6 +12,7 @@ import { Section } from '@/components/ui/Section';
 import { Spinner } from '@/components/ui/Spinner';
 import { Text } from '@/components/ui/Text';
 import { useConfig } from '@/core/config';
+import { songBackup } from '@/core/songBackup';
 import { layout, space } from '@/design';
 import { useBackAction } from '@/hooks/useBackAction';
 import { useContentColumn } from '@/hooks/useContentColumn';
@@ -20,6 +21,8 @@ import { httpHostOf } from '@/utils/url';
 import { showActionSheetPanel } from '@/widgets/overlays/ActionSheetPanel';
 import { showBackupExportPanel } from '@/widgets/overlays/BackupExportPanel';
 import { showRestoreConfirmPanel } from '@/widgets/overlays/RestoreConfirmPanel';
+import { showSongBackupProgressPanel } from '@/widgets/overlays/SongBackupProgressPanel';
+import { showSongWebdavPanel } from '@/widgets/overlays/SongWebdavPanel';
 import { showWebdavConnectionPanel } from '@/widgets/overlays/WebdavConnectionPanel';
 
 import { useExportBackup } from './hooks/useExportBackup';
@@ -126,6 +129,38 @@ export default function BackupRestoreScreen() {
                 },
             })),
         });
+    };
+
+    // 歌曲备份用独立的一套 WebDAV 配置，不与通用备份共用
+    const songWebdavHost = httpHostOf(useConfig('songBackup.webdav.url') ?? '');
+
+    const startSongTransfer = (kind: 'backup' | 'restore') => {
+        if (songWebdavHost === undefined) {
+            showToast(t('songBackup.notConfigured'), { type: 'info' });
+            return;
+        }
+        showSongBackupProgressPanel({ kind }).catch(() => {});
+    };
+
+    const testSongWebdav = async () => {
+        if (songWebdavHost === undefined) {
+            showToast(t('songBackup.notConfigured'), { type: 'info' });
+            return;
+        }
+        try {
+            const result = await songBackup.testConnection();
+            showToast(t('songBackup.testOk', { count: result.count ?? 0 }), {
+                type: 'success',
+            });
+        } catch (error) {
+            showToast(
+                t('songBackup.testFail', {
+                    reason:
+                        error instanceof Error ? error.message : String(error),
+                }),
+                { type: 'error' },
+            );
+        }
     };
 
     // 同一时刻只会有一项在跑，用一条横幅说明当前在干什么
@@ -237,6 +272,53 @@ export default function BackupRestoreScreen() {
                             accessibilityLabel={t(
                                 'backupRestore.webdav.connection',
                             )}
+                        />
+                    </Section>
+                    <Section title={t('songBackup.title')}>
+                        <ListItem
+                            title={<Text>{t('songBackup.webdav')}</Text>}
+                            subtitle={
+                                <Text size="sm" color="textSecondary">
+                                    {songWebdavHost ??
+                                        t('songBackup.notConfigured')}
+                                </Text>
+                            }
+                            onPress={() => {
+                                showSongWebdavPanel().catch(() => {});
+                            }}
+                            accessibilityLabel={t('songBackup.webdav')}
+                        />
+                        <ListItem
+                            title={<Text>{t('songBackup.test')}</Text>}
+                            subtitle={
+                                <Text size="sm" color="textSecondary">
+                                    {t('songBackup.testHint')}
+                                </Text>
+                            }
+                            onPress={() => {
+                                testSongWebdav().catch(() => {});
+                            }}
+                            accessibilityLabel={t('songBackup.test')}
+                        />
+                        <ListItem
+                            title={<Text>{t('songBackup.backup')}</Text>}
+                            subtitle={
+                                <Text size="sm" color="textSecondary">
+                                    {t('songBackup.backupHint')}
+                                </Text>
+                            }
+                            onPress={() => startSongTransfer('backup')}
+                            accessibilityLabel={t('songBackup.backup')}
+                        />
+                        <ListItem
+                            title={<Text>{t('songBackup.restore')}</Text>}
+                            subtitle={
+                                <Text size="sm" color="textSecondary">
+                                    {t('songBackup.restoreHint')}
+                                </Text>
+                            }
+                            onPress={() => startSongTransfer('restore')}
+                            accessibilityLabel={t('songBackup.restore')}
                         />
                     </Section>
                 </ScrollView>
