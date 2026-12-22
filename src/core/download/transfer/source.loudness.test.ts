@@ -6,6 +6,16 @@ import { resolveDownloadSource } from './source';
 import type { Plugin } from '@/core/plugin';
 import type { MediaSource, MusicItem } from '@/types';
 
+// withTimeout 的真实现依赖原生计时器桥（测试环境装不上）；本文件不测超时，套一层直通即可
+jest.mock('@/infra/timer', () => {
+    class TimeoutError extends Error {}
+    return {
+        TimeoutError,
+        delay: () => Promise.resolve(),
+        withTimeout: <T>(promise: Promise<T>) => promise,
+    };
+});
+
 const music = { platform: 'demo', id: 'song-1', title: 't' } as MusicItem;
 
 const mkPlugin = (ms: MediaSource): Plugin =>

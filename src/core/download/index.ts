@@ -46,7 +46,7 @@ import { DownloadRegistry } from './transfer/registry';
 import { Scheduler } from './transfer/scheduler';
 
 import type { DownloadedEntry } from './downloaded/types';
-import type { TransferIdentity } from './transfer/types';
+import type { ActiveDownloadRecord, TransferIdentity } from './transfer/types';
 import type {
     DownloadDeps,
     DownloadRecord,
@@ -54,7 +54,7 @@ import type {
     SetDownloadDirResult,
 } from './types';
 import type { IConfig } from '@/core/config';
-import type { DeepReadonly, MediaRef, MusicItem } from '@/types';
+import type { DeepReadonly, MediaRef, MusicItem, QualityKey } from '@/types';
 
 export class Download implements IDownload {
     readonly #config: IConfig;
@@ -96,7 +96,20 @@ export class Download implements IDownload {
         this.#completion = new CompletionCommitter({
             registry: this.#registry,
             localMusic: deps.localMusic,
-            recordDownloadedFile: input => this.#downloaded.recordFile(input),
+            recordDownloadedFile: input => {
+                const result = this.#downloaded.recordFile(input);
+                // 文件已落盘：通知下载目录索引重扫，数字角标才会跟上来
+                deps.onFileDownloaded?.();
+                if (result) {
+                    // 确实入账了才报「下载成功」：写库失败会留给回执重放，此刻说成功是假的
+                    try {
+                        deps.onDownloadCompleted?.(input.item);
+                    } catch {
+                        // 回执回调只是提示：它抛错不该把已完成的任务留在队列里
+                    }
+                }
+                return result;
+            },
             lock: this.#lock,
         });
         this.#scheduler = new Scheduler({
@@ -127,8 +140,19 @@ export class Download implements IDownload {
                 continue;
             }
             const key = mediaKey(item);
-            if (this.#registry.get(key)) {
-                continue; // 已在队列里，重复点不叠加任务
+            const active = this.#registry.get(key);
+            if (active) {
+                // 失败记录只是「上一趟没成」的留痕，不是「这首歌下不了」：
+                // 不复活的话，源站抽一次风（或当时还没换到能用音源）就把这首歌永久钉在失败上，
+                // 用户之后怎么点都没反应。队列里 / 正在下的照旧跳过，不叠加任务
+                if (active.state !== 'failed') {
+                    continue;
+                }
+                if (!this.#requeueFailed(active, requestedQuality)) {
+                    continue; // 落不了库就别当已入队
+                }
+                accepted++;
+                continue;
             }
             // 只升不降：已有不低于设置档的文件就跳过，只有更低档才重下升级。
             // 绝不自动把更高音质换掉——用户把默认档调低后重下歌单，
@@ -155,6 +179,25 @@ export class Download implements IDownload {
             this.#scheduler.pump();
         }
         return accepted;
+    }
+
+    /**
+     * 失败记录放回队列：清掉失败原因、换新的入队时间（排到队尾），请求音质取当下设置
+     * 保留 `transfer`——与「重试」同一口径：原生那边可能还持有这次的 `.part` 身份，续得上就续
+     * 落库失败返回 false（调用方不得算作已入队）
+     */
+    #requeueFailed(
+        record: ActiveDownloadRecord,
+        requestedQuality: QualityKey,
+    ): boolean {
+        const next = {
+            ...record,
+            state: 'pending' as const,
+            requestedQuality,
+            enqueuedAt: this.#nextEnqueuedAt(),
+        };
+        delete next.failure;
+        return this.#registry.put(next);
     }
 
     /**

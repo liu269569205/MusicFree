@@ -46,6 +46,13 @@ jest.mock('@/infra/network', () => ({
 
 // 真实实现走 NativeTimer TurboModule，测试环境拿不到；abort 语义要保留（间隔等待靠它被叫醒）
 jest.mock('@/infra/timer', () => ({
+    // 源解析用 instanceof TimeoutError 区分「插件卡住」与「这一档报错」，替身也得给这个类
+    TimeoutError: class TimeoutError extends Error {
+        constructor() {
+            super('timeout');
+            this.name = 'TimeoutError';
+        }
+    },
     withTimeout: <T>(promise: Promise<T>) => promise,
     delay: (ms: number, opts?: { signal?: AbortSignal }) => {
         if (mockTimerDown) {
@@ -130,6 +137,14 @@ jest.mock('./registry', () => ({
             mockQueue.delete(key);
             return true;
         }
+        findByContentKey(contentKey: string) {
+            const owner = [...mockQueue.values()].find(
+                r => r.transfer?.contentKey === contentKey,
+            );
+            return owner
+                ? { kind: 'found', mediaKey: owner.mediaKey }
+                : { kind: 'absent' };
+        }
     },
 }));
 
@@ -203,6 +218,8 @@ function pluginWithPendingSource() {
 function makeDeps(overrides?: {
     config?: Record<string, unknown>;
     plugin?: unknown;
+    /** 相似歌换源候选（启用插件里除本体外的） */
+    plugins?: unknown[];
     downloaded?: boolean;
     downloadedQuality?: QualityKey;
 }): DownloadDeps {
@@ -237,6 +254,8 @@ function makeDeps(overrides?: {
                 overrides && 'plugin' in overrides
                     ? overrides.plugin
                     : pluginWithSource(),
+            getAll: () => overrides?.plugins ?? [],
+            isEnabled: () => true,
         },
         localMusic: {
             addFile: () => undefined,
@@ -333,6 +352,84 @@ describe('入队', () => {
 
         expect(download.enqueue([itemOf('1')])).toBe(1);
         expect(download.enqueue([itemOf('1')])).toBe(0);
+    });
+
+    it('失败记录再点一次即重试，不被「已在队列里」永久挡掉', async () => {
+        const download = await started(makeDeps({ plugin: undefined }));
+        download.enqueue([itemOf('1')]);
+        await flush();
+
+        const failed = mockQueue.get(mediaKeyOf('1'));
+        expect(failed?.state).toBe('failed');
+        expect(failed?.failure).toBe('sourceUnavailable');
+
+        // 用户再点一次（首页点播会自动再入队）：应当重新排到队尾，而不是被旧失败记录吃掉
+        expect(download.enqueue([itemOf('1')])).toBe(1);
+        const requeued = mockQueue.get(mediaKeyOf('1'));
+        expect(requeued?.state).toBe('pending');
+        expect(requeued?.failure).toBeUndefined();
+        expect(requeued?.enqueuedAt).toBeGreaterThan(failed!.enqueuedAt);
+        // 收尾：让这一趟解析落地，免得留在途任务跨用例
+        await flush();
+    });
+
+    it('本插件解析不出源时，按「播放失败时尝试更换音源」设置跨插件解析', async () => {
+        const foreign = {
+            platform: 'foreign',
+            supportedMethods: new Set(['search', 'getMediaSource']),
+            methods: {
+                search: jest.fn(async () => ({
+                    data: [
+                        {
+                            platform: 'foreign',
+                            id: 'f1',
+                            title: 't-1',
+                            artist: 'a',
+                        },
+                    ],
+                })),
+                getMediaSource: jest.fn(async () => ({
+                    url: 'https://cdn/foreign.mp3',
+                })),
+            },
+        };
+        const download = await started(
+            makeDeps({
+                config: { 'basic.tryChangeSourceWhenPlayFail': true },
+                plugin: undefined,
+                plugins: [foreign],
+            }),
+        );
+
+        download.enqueue([itemOf('1')]);
+        await flush();
+
+        expect(mockStart.mock.calls[0]![0].url).toBe('https://cdn/foreign.mp3');
+        expect(mockQueue.get(mediaKeyOf('1'))?.state).toBe('downloading');
+    });
+
+    it('没开「播放失败时尝试更换音源」就不跨插件换源（与播放侧同开关）', async () => {
+        const foreign = {
+            platform: 'foreign',
+            supportedMethods: new Set(['search', 'getMediaSource']),
+            methods: {
+                search: jest.fn(async () => ({ data: [] })),
+                getMediaSource: jest.fn(async () => ({
+                    url: 'https://cdn/foreign.mp3',
+                })),
+            },
+        };
+        const download = await started(
+            makeDeps({ plugin: undefined, plugins: [foreign] }),
+        );
+
+        download.enqueue([itemOf('1')]);
+        await flush();
+
+        expect(foreign.methods.search).not.toHaveBeenCalled();
+        expect(mockQueue.get(mediaKeyOf('1'))?.failure).toBe(
+            'sourceUnavailable',
+        );
     });
 
     it('本地已有该歌文件时跳过', async () => {
@@ -624,6 +721,39 @@ describe('入队', () => {
         expect(tags.coverUrl).toBe('https://cover/x.jpg');
         const declaration = JSON.parse(tags.fields.MF_MUSICITEM![0]!);
         expect(declaration.item).toMatchObject({ platform: 'demo', id: '1' });
+    });
+});
+
+describe('完成回执', () => {
+    it('入账成功后回调 onDownloadCompleted（「下载成功」提示的唯一依据）', async () => {
+        const onDownloadCompleted = jest.fn();
+        const download = await started({
+            ...makeDeps(),
+            onDownloadCompleted,
+        });
+
+        download.enqueue([itemOf('1')]);
+        await flush();
+
+        const taskId = mockStart.mock.calls[0]![0].contentKey;
+        const emitComplete = jest.mocked(downloadEngine.onComplete).mock
+            .calls[0]![0] as (e: unknown) => void;
+        emitComplete({
+            taskId,
+            attemptId: 1,
+            contentKey: taskId,
+            path: '/data/download/t-1 - a.mp3',
+            extension: 'mp3',
+            sizeBytes: 1,
+            taggedOk: true,
+        });
+        await flush();
+
+        expect(onDownloadCompleted).toHaveBeenCalledTimes(1);
+        expect(onDownloadCompleted.mock.calls[0]![0]).toMatchObject({
+            platform: 'demo',
+            id: '1',
+        });
     });
 });
 

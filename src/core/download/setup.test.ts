@@ -39,6 +39,7 @@ jest.mock('@/infra/network', () => ({
 
 // 真实实现走 NativeTimer TurboModule，测试环境拿不到
 jest.mock('@/infra/timer', () => ({
+    TimeoutError: class TimeoutError extends Error {},
     withTimeout: <T>(promise: Promise<T>) => promise,
     delay: (ms: number) => new Promise(r => setTimeout(r, ms)),
 }));

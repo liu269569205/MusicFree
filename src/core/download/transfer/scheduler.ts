@@ -41,10 +41,10 @@ import type { KeyedLock } from './keyedLock';
 import type { DownloadRegistry } from './registry';
 import type { ActiveDownloadRecord, ActiveDownloadState } from './types';
 import type { IConfig } from '@/core/config';
-import type { IPluginManager } from '@/core/plugin';
+import type { IPluginManager, Plugin } from '@/core/plugin';
 import type { NetworkClass } from '@/infra/network';
 import type { DownloadCompleteEvent } from '@/native/downloadEngine';
-import type { MusicItem } from '@/types';
+import type { DeepReadonly, MusicItem } from '@/types';
 
 /** 并发上限的合法区间：下限 1（0 等于永不下载），上限对齐原生线程池 */
 const MIN_CONCURRENCY = 1;
@@ -668,6 +668,28 @@ export class Scheduler {
     }
 
     /**
+     * 相似歌换源候选插件：本插件解析不出直链时的兜底（下架 / 接口失效）
+     *
+     * 与播放侧同开关（`basic.tryChangeSourceWhenPlayFail`）、同筛选口径：播放靠它在别的插件里
+     * 找到同一首才出得了声；下载若不走这条路，就成了「听得见、永远下不来」，
+     * 队列里只留一条 sourceUnavailable 的失败记录。关掉该开关时两边一致：都不换源
+     */
+    #similarSourcePlugins(item: DeepReadonly<MusicItem>): Plugin[] {
+        if (!(this.#config.get('basic.tryChangeSourceWhenPlayFail') ?? false)) {
+            return [];
+        }
+        return this.#plugins
+            .getAll()
+            .filter(
+                p =>
+                    p.platform !== item.platform &&
+                    this.#plugins.isEnabled(p.platform) &&
+                    p.supportedMethods.has('search') &&
+                    p.supportedMethods.has('getMediaSource'),
+            );
+    }
+
+    /**
      * 解析音源 → 落传输身份 → 交给原生；已持有该歌的串行锁
      * 返回是否推进了状态：false 表示这条还停在 pending，调用方须停止本轮以免空转
      */
@@ -679,18 +701,18 @@ export class Scheduler {
         // 与播放同一规则：替代插件优先；下载记录的身份仍是原条目
         const plugin = this.#plugins.pickSourcePlugin(record.item);
         // 源解析的超时归调度（source.ts 明确把它交给这里）：插件是第三方 JS，
-        // 一个永不 settle 的 Promise 会把泵永久卡住，进而让整个队列停摆
-        const source = plugin
-            ? await withTimeout(
-                  resolveDownloadSource(
-                      plugin,
-                      record.item,
-                      record.requestedQuality,
-                      this.#config.get('basic.downloadQualityOrder') ?? 'asc',
-                  ),
-                  RESOLVE_TIMEOUT_MS,
-              ).catch(() => null)
-            : null;
+        // 一个永不 settle 的 Promise 会把泵永久卡住，进而让整个队列停摆。
+        // 没有插件也要走一次：条目自带的内嵌音源 / 直链还能兜底
+        const source = await withTimeout(
+            resolveDownloadSource(
+                plugin ?? null,
+                record.item,
+                record.requestedQuality,
+                this.#config.get('basic.downloadQualityOrder') ?? 'asc',
+                this.#similarSourcePlugins(record.item),
+            ),
+            RESOLVE_TIMEOUT_MS,
+        ).catch(() => null);
         // 解析可能耗时数十秒，期间用户完全可能暂停或取消——那些命令不走本歌的串行锁
         // （否则一次卡住的解析会让所有按钮失灵）。拿解析前的旧快照往下走会把任务复活，
         // 故此处重读：状态变了或已被取消后重新入队（入队时间不同）都就此打住

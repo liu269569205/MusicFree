@@ -60,6 +60,17 @@ export interface DownloadDeps {
     readonly localMusic: ILocalMusic;
     /** 离线播放锚点：完成时写入、删文件时按 path 清除 */
     readonly mediaMeta: IMediaMeta;
+    /**
+     * 一首歌落盘入账后的通知（可选）：下载目录文件索引据此重扫，
+     * 让列表上的本地文件数字角标在下载完成时出现
+     */
+    readonly onFileDownloaded?: () => void;
+    /**
+     * 一首歌**确实入账**（文件已落盘且记进已下载库）后的回调（可选）：给用户「下载成功」回执
+     * 与 `onFileDownloaded` 的区别：那个只管刷新索引、入账失败也可能调；
+     * 这个只在结果非 null 时调——写库失败会留给回执重放，此刻不能对用户说已经下好了
+     */
+    readonly onDownloadCompleted?: (item: DeepReadonly<MusicItem>) => void;
 }
 
 /**
@@ -101,6 +112,9 @@ export interface IDownload {
      * 两种跳过，都不需要猜调用方意图：
      * - 已在队列里（重复点不叠加）
      * - 已有**不低于默认档**的文件——只升不降，绝不自动把更高音质换掉
+     *
+     * 失败记录（`state: 'failed'`）不算「已在队列里」：那只是上一趟没成的留痕，
+     * 再点一次就是重试（清失败原因、按当下设置重新排队），否则源站抽一次风就把歌永久钉死在失败上
      *
      * 音质不作为参数：它是全局设置，不是每首歌的属性。
      * 想换音质走「删除文件 → 改设置 → 重新下载」
