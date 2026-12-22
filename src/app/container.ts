@@ -3,6 +3,7 @@
  * 唯一知道各 core 具体实现的地方；只装配、不含业务；随各轮增量补
  */
 
+import { showToast } from '@/components/overlay';
 import { AppUpdate, provideAppUpdate } from '@/core/appUpdate';
 import { AppWidget, provideAppWidget } from '@/core/appWidget';
 import { AudioEffect, provideAudioEffect } from '@/core/audioEffect';
@@ -22,8 +23,10 @@ import { Playlist, providePlaylist } from '@/core/playlist';
 import { PluginManager, providePluginManager } from '@/core/plugin';
 import { provideSessionLyric, SessionLyric } from '@/core/sessionLyric';
 import { SleepTimer, provideSleepTimer } from '@/core/sleepTimer';
+import { SongBackup, provideSongBackup } from '@/core/songBackup';
+import { SongFiles, provideSongFiles } from '@/core/songFiles';
 import { provideTheme, Theme } from '@/core/theme';
-import { getLocale } from '@/i18n';
+import { getLocale, t } from '@/i18n';
 import {
     appVersion,
     buildNumber,
@@ -64,8 +67,14 @@ export function assembleContainer(): void {
     // —— 主题：依赖 errorLog（偏好损坏时跳过文件清理并留痕）；同步读取持久偏好，文件对账由 bootstrap 后台启动 ——
     provideTheme(new Theme({ errorLog }));
 
-    // —— player：依赖 pluginManager、config 和 mediaMeta ——
-    const player = new Player({ pluginManager, config, mediaMeta });
+    // —— 下载文件索引 / 指定使用文件：下载目录闭包惰性取（download 稍后才装配）——
+    const songFiles = new SongFiles({
+        getDownloadDir: () => download.getDownloadDir(),
+    });
+    provideSongFiles(songFiles);
+
+    // —— player：依赖 pluginManager、config、mediaMeta 与指定文件查询 ——
+    const player = new Player({ pluginManager, config, mediaMeta, songFiles });
     providePlayer(player);
 
     // —— history：仅依赖 config ——
@@ -125,6 +134,14 @@ export function assembleContainer(): void {
         pluginManager,
         localMusic,
         mediaMeta,
+        // 下载完成即重扫下载目录：首页点播自动下载后，数字角标要及时出现
+        onFileDownloaded: () => songFiles.refresh(),
+        // 完成回执：首页点播触发的自动下载没有别的提示，用户只能靠这条确认「下好了」
+        onDownloadCompleted: item => {
+            showToast(t('feedback.download.completed', { title: item.title }), {
+                type: 'success',
+            });
+        },
     });
     provideDownload(download);
 
@@ -136,6 +153,14 @@ export function assembleContainer(): void {
         config,
     });
     provideBackup(backup);
+
+    // —— 歌曲备份：独立 WebDAV 配置；恢复后同样刷新文件索引 ——
+    const songBackup = new SongBackup({
+        config,
+        getDownloadDir: () => download.getDownloadDir(),
+        onFilesChanged: () => songFiles.refresh(),
+    });
+    provideSongBackup(songBackup);
 
     // —— 更新检查：无依赖，只取远端清单与本机版本比对 ——
     provideAppUpdate(new AppUpdate());

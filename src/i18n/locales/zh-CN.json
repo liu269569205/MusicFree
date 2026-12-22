@@ -163,6 +163,7 @@
         },
         "download": {
             "addedToQueue": "已加入下载队列",
+            "completed": "下载成功：{title}",
             "alreadyDownloaded": "已下载",
             "inQueue": "已在下载队列中"
         },
@@ -256,6 +257,26 @@
             "input": "换源搜索关键词",
             "result": "播放其他来源：{fields}",
             "replace": "换源为「{platform}」的版本：{title}"
+        }
+    },
+    "downloadFilesPanel": {
+        "title": "本地下载文件",
+        "subtitle": "「{title}」匹配到 {count} 个文件",
+        "empty": "下载目录里没有匹配的文件",
+        "emptyHint": "下载这首歌，或把文件放到下载目录后再试",
+        "inUse": "当前使用",
+        "autoRestore": "恢复自动选择",
+        "switched": "已切换使用：{name}",
+        "autoRestored": "已恢复自动选择文件",
+        "previewing": "正在试听：{name}",
+        "linked": "已关联播放源：{name}",
+        "a11yLink": "将「{name}」设为当前歌曲的播放源",
+        "a11yDelete": "删除文件「{name}」",
+        "deleted": "已删除：{name}",
+        "deleteConfirm": {
+            "title": "删除本地文件",
+            "message": "确定删除「{name}」吗？此操作不可撤销。",
+            "confirm": "删除"
         }
     },
     "lyricSearchPanel": {
@@ -779,7 +800,8 @@
         "a11y": {
             "more": "更多操作：{title}",
             "downloaded": "已下载",
-            "switchSource": "点按换源：当前来源 {platform}"
+            "switchSource": "点按换源：当前来源 {platform}",
+            "downloadFiles": "本地下载文件 {count} 个，点按切换使用文件"
         }
     },
     "markdown": {
@@ -1723,6 +1745,52 @@
         "testOk": "连接成功",
         "testFailed": "连接失败：{reason}。仍可保存配置，使用 WebDAV 时将再次尝试连接",
         "testTimedOut": "连接超时：服务器一直没有响应，检查地址、端口与网络后再试。仍可保存配置"
+    },
+    "songBackup": {
+        "title": "歌曲备份与恢复",
+        "webdav": "歌曲 WebDAV 设置",
+        "test": "测试歌曲 WebDAV 连接",
+        "testHint": "检查服务器与远端歌曲目录是否可用",
+        "backup": "备份歌曲到 WebDAV",
+        "backupHint": "只上传远端没有的同名文件",
+        "restore": "从 WebDAV 恢复歌曲",
+        "restoreHint": "只下载本地缺少或大小不一致的文件",
+        "notConfigured": "请先在「歌曲 WebDAV 设置」中完成配置",
+        "testOk": "连接成功，远端有 {count} 个文件",
+        "testFail": "连接失败：{reason}",
+        "panel": {
+            "title": "歌曲备份 WebDAV 设置",
+            "pathNote": "歌曲保存在下方远端目录，和通用备份的 WebDAV 设置相互独立",
+            "serverUrl": "服务器地址",
+            "serverUrlPlaceholder": "https://example.com/dav",
+            "insecureWarning": "这个地址不是 HTTPS，账号、密码和歌曲文件会明文传输",
+            "username": "账号",
+            "password": "密码",
+            "remotePath": "远端目录",
+            "test": "测试连接",
+            "testOk": "连接成功，远端有 {count} 个文件",
+            "testFail": "连接失败：{reason}",
+            "testNotConfigured": "请先填写服务器地址、账号和密码"
+        },
+    "progress": {
+        "backupTitle": "正在备份歌曲",
+        "restoreTitle": "正在恢复歌曲",
+        "preparing": "正在准备文件…",
+        "speed": "速度 {speed}",
+        "bytes": "已传 {done} / 共 {total}",
+        "all": "一共 {count} 首",
+        "duplicates": "重复 {count} 首",
+        "pendingDownload": "待下载 {count} 首",
+        "pendingUpload": "待上传 {count} 首",
+        "downloaded": "已下载 {count} 首",
+        "uploaded": "已上传 {count} 首",
+        "failed": "失败 {count} 首",
+        "finishedBackup": "备份完成",
+        "finishedRestore": "恢复完成",
+        "a11y": "已完成 {done} / {total}",
+        "cancelled": "已取消，已传完的文件会保留",
+        "cancelling": "正在取消…"
+    }
     },
     "settings": {
         "title": "设置",

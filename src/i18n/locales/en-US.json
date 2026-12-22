@@ -164,6 +164,7 @@
         },
         "download": {
             "addedToQueue": "Added to the download queue",
+            "completed": "Downloaded: {title}",
             "alreadyDownloaded": "Already downloaded",
             "inQueue": "Already in the download queue"
         },
@@ -257,6 +258,26 @@
             "input": "Source search keywords",
             "result": "Play from another source: {fields}",
             "replace": "Switch to the {platform} version: {title}"
+        }
+    },
+    "downloadFilesPanel": {
+        "title": "Local files",
+        "subtitle": "{count} files match “{title}”",
+        "empty": "No matching files in the download folder",
+        "emptyHint": "Download this song, or put files into the download folder and try again",
+        "inUse": "In use",
+        "autoRestore": "Restore automatic selection",
+        "switched": "Now using {name}",
+        "autoRestored": "Restored automatic selection",
+        "previewing": "Previewing {name}",
+        "linked": "Playback source set to {name}",
+        "a11yLink": "Use {name} as the playback source for this song",
+        "a11yDelete": "Delete file {name}",
+        "deleted": "Deleted: {name}",
+        "deleteConfirm": {
+            "title": "Delete local file",
+            "message": "Delete “{name}”? This cannot be undone.",
+            "confirm": "Delete"
         }
     },
     "lyricSearchPanel": {
@@ -818,7 +839,8 @@
         "a11y": {
             "more": "More actions: {title}",
             "downloaded": "Downloaded",
-            "switchSource": "Tap to switch source, currently {platform}"
+            "switchSource": "Tap to switch source, currently {platform}",
+            "downloadFiles": "{count} local files found. Tap to switch the file in use"
         }
     },
     "markdown": {
@@ -1863,6 +1885,52 @@
         "testOk": "Connected",
         "testFailed": "Connection failed: {reason}. You can still save these settings; MusicFree will try to connect again when WebDAV is used",
         "testTimedOut": "Connection timed out: the server never responded. Check the address, port, and network, then try again. You can still save these settings"
+    },
+    "songBackup": {
+        "title": "Song backup & restore",
+        "webdav": "Song WebDAV settings",
+        "test": "Test song WebDAV connection",
+        "testHint": "Check the server and the remote song directory",
+        "backup": "Back up songs to WebDAV",
+        "backupHint": "Upload only files missing on the remote server",
+        "restore": "Restore songs from WebDAV",
+        "restoreHint": "Download only missing or size-mismatched files",
+        "notConfigured": "Set up song WebDAV first",
+        "testOk": "Connected; {count} files on the remote server",
+        "testFail": "Connection failed: {reason}",
+        "panel": {
+            "title": "Song backup WebDAV settings",
+            "pathNote": "Songs are stored in the remote directory below, independent of the general backup WebDAV settings",
+            "serverUrl": "Server address",
+            "serverUrlPlaceholder": "https://example.com/dav",
+            "insecureWarning": "This address isn't HTTPS. Your credentials and song files travel in the clear",
+            "username": "Username",
+            "password": "Password",
+            "remotePath": "Remote directory",
+            "test": "Test connection",
+            "testOk": "Connected; {count} files on the remote server",
+            "testFail": "Connection failed: {reason}",
+            "testNotConfigured": "Enter the server address, username and password first"
+        },
+    "progress": {
+        "backupTitle": "Backing up songs",
+        "restoreTitle": "Restoring songs",
+        "preparing": "Preparing files…",
+        "speed": "Speed {speed}",
+        "bytes": "{done} of {total}",
+        "all": "{count} songs total",
+        "duplicates": "{count} duplicates",
+        "pendingDownload": "{count} to download",
+        "pendingUpload": "{count} to upload",
+        "downloaded": "{count} downloaded",
+        "uploaded": "{count} uploaded",
+        "failed": "{count} failed",
+        "finishedBackup": "Backup complete",
+        "finishedRestore": "Restore complete",
+        "a11y": "{done} of {total} completed",
+        "cancelled": "Cancelled; completed files are kept",
+        "cancelling": "Cancelling…"
+    }
     },
     "settings": {
         "title": "Settings",

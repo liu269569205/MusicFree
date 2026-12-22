@@ -163,6 +163,7 @@
         },
         "download": {
             "addedToQueue": "已加入下載佇列",
+            "completed": "下載成功：{title}",
             "alreadyDownloaded": "已下載",
             "inQueue": "已在下載佇列中"
         },
@@ -256,6 +257,26 @@
             "input": "換源搜尋關鍵字",
             "result": "播放其他來源：{fields}",
             "replace": "換源為「{platform}」的版本：{title}"
+        }
+    },
+    "downloadFilesPanel": {
+        "title": "本機下載檔案",
+        "subtitle": "「{title}」匹配到 {count} 個檔案",
+        "empty": "下載目錄裡沒有符合的檔案",
+        "emptyHint": "下載這首歌，或把檔案放到下載目錄後再試",
+        "inUse": "目前使用",
+        "autoRestore": "恢復自動選擇",
+        "switched": "已切換使用：{name}",
+        "autoRestored": "已恢復自動選擇檔案",
+        "previewing": "正在試聽：{name}",
+        "linked": "已關聯播放來源：{name}",
+        "a11yLink": "將「{name}」設為這首歌的播放來源",
+        "a11yDelete": "刪除檔案「{name}」",
+        "deleted": "已刪除：{name}",
+        "deleteConfirm": {
+            "title": "刪除本機檔案",
+            "message": "確定刪除「{name}」嗎？此動作無法復原。",
+            "confirm": "刪除"
         }
     },
     "lyricSearchPanel": {
@@ -779,7 +800,8 @@
         "a11y": {
             "more": "更多操作：{title}",
             "downloaded": "已下載",
-            "switchSource": "點按換源：目前來源 {platform}"
+            "switchSource": "點按換源：目前來源 {platform}",
+            "downloadFiles": "本機下載檔案 {count} 個，點按切換使用檔案"
         }
     },
     "markdown": {
@@ -1723,6 +1745,52 @@
         "testOk": "連線成功",
         "testFailed": "連線失敗：{reason}。仍可儲存設定，使用 WebDAV 時將再次嘗試連線",
         "testTimedOut": "連線逾時：伺服器一直沒有回應，檢查網址、通訊埠與網路後再試。仍可儲存設定"
+    },
+    "songBackup": {
+        "title": "歌曲備份與恢復",
+        "webdav": "歌曲 WebDAV 設定",
+        "test": "測試歌曲 WebDAV 連線",
+        "testHint": "檢查伺服器與遠端歌曲目錄是否可用",
+        "backup": "備份歌曲到 WebDAV",
+        "backupHint": "只上傳遠端沒有的同名檔案",
+        "restore": "從 WebDAV 恢復歌曲",
+        "restoreHint": "只下載本地缺少或大小不一致的檔案",
+        "notConfigured": "請先在「歌曲 WebDAV 設定」中完成設定",
+        "testOk": "連線成功，遠端有 {count} 個檔案",
+        "testFail": "連線失敗：{reason}",
+        "panel": {
+            "title": "歌曲備份 WebDAV 設定",
+            "pathNote": "歌曲會儲存在下方遠端目錄，和通用備份的 WebDAV 設定相互獨立",
+            "serverUrl": "伺服器地址",
+            "serverUrlPlaceholder": "https://example.com/dav",
+            "insecureWarning": "這個地址不是 HTTPS，帳號、密碼和歌曲檔案會明文傳輸",
+            "username": "帳號",
+            "password": "密碼",
+            "remotePath": "遠端目錄",
+            "test": "測試連線",
+            "testOk": "連線成功，遠端有 {count} 個檔案",
+            "testFail": "連線失敗：{reason}",
+            "testNotConfigured": "請先填寫伺服器地址、帳號和密碼"
+        },
+    "progress": {
+        "backupTitle": "正在備份歌曲",
+        "restoreTitle": "正在恢復歌曲",
+        "preparing": "正在準備檔案…",
+        "speed": "速度 {speed}",
+        "bytes": "已傳 {done} / 共 {total}",
+        "all": "一共 {count} 首",
+        "duplicates": "重複 {count} 首",
+        "pendingDownload": "待下載 {count} 首",
+        "pendingUpload": "待上傳 {count} 首",
+        "downloaded": "已下載 {count} 首",
+        "uploaded": "已上傳 {count} 首",
+        "failed": "失敗 {count} 首",
+        "finishedBackup": "備份完成",
+        "finishedRestore": "恢復完成",
+        "a11y": "已完成 {done} / {total}",
+        "cancelled": "已取消，已傳完的檔案會保留",
+        "cancelling": "正在取消…"
+    }
     },
     "settings": {
         "title": "設定",
