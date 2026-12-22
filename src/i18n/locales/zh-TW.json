@@ -837,6 +837,11 @@
     },
     "home": {
         "searchPrompt": "搜尋音樂",
+        "split": {
+            "toggleSides": "對調左右",
+            "emptyTitle": "這個歌單還沒有歌曲",
+            "emptyHint": "先在歌單詳情裡新增歌曲"
+        },
         "playlists": {
             "local": "我的",
             "starred": "收藏",

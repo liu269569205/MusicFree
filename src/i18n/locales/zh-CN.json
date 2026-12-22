@@ -837,6 +837,11 @@
     },
     "home": {
         "searchPrompt": "搜索音乐",
+        "split": {
+            "toggleSides": "对调左右",
+            "emptyTitle": "这个歌单还没有歌曲",
+            "emptyHint": "先在歌单详情里添加歌曲"
+        },
         "playlists": {
             "local": "我的",
             "starred": "收藏",

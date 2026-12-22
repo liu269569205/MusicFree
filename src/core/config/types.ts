@@ -22,6 +22,13 @@ import type { FloatingLyricMode, QualityKey } from '@/types';
 export interface ConfigSchema {
     /** 界面语言；未设 = 跟随 i18n 默认（zh-CN） */
     'app.language': Locale;
+    /**
+     * 界面（横屏分屏）：歌单栏当前展示的本地歌单 id；'favorite' 即「我喜欢」
+     * 键名沿用 0.6.x 定制版（同一 App.config store），老用户的分屏记忆可直接对上
+     */
+    'app.lastSplitSheetId': string;
+    /** 界面（横屏分屏）：歌单栏在左侧（true）/ 右侧（false） */
+    'app.splitPlaylistOnLeft': boolean;
     /** 插件订阅源列表（干净数组存储；读时兼容 legacy 双重编码字符串，见 core/plugin getSubscriptions） */
     'plugin.subscribeUrl': { name: string; url: string }[];
     /** 允许旧版本插件覆盖新版本插件（关 = 已装版本更新时拒装）；legacy 冻结键，其原意即此 */
@@ -205,6 +212,8 @@ export interface IConfig {
  * 无合理默认的项（如 plugin.subscribeUrl）不列，读时回 undefined
  */
 export const configDefaults: Partial<ConfigSchema> = {
+    'app.lastSplitSheetId': 'favorite',
+    'app.splitPlaylistOnLeft': true,
     'basic.autoUpdatePlugin': false,
     'basic.notCheckPluginVersion': false,
     'plugin.ignoreAppVersion': false,
@@ -288,6 +297,8 @@ const isUnitInterval = numberInRange(0, 1);
  */
 export const configRules = {
     'app.language': oneOf('zh-CN', 'zh-TW', 'en-US'),
+    'app.lastSplitSheetId': isNonEmptyString,
+    'app.splitPlaylistOnLeft': isBoolean,
     'plugin.subscribeUrl': (
         value: unknown,
     ): value is ConfigSchema['plugin.subscribeUrl'] =>

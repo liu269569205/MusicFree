@@ -877,6 +877,11 @@
     },
     "home": {
         "searchPrompt": "Search music",
+        "split": {
+            "toggleSides": "Swap sides",
+            "emptyTitle": "This playlist is empty",
+            "emptyHint": "Add songs from the playlist page first"
+        },
         "playlists": {
             "local": "Mine",
             "starred": "Starred",

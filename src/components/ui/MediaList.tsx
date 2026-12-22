@@ -117,6 +117,11 @@ interface MediaListProps<T> {
      * 只在变化时滚，初始值不触发
      */
     scrollToTopSignal?: number;
+    /**
+     * 定位信号：数值变化时立即无动画跳到当前曲（配合 locateCurrent）。
+     * 初始值不触发；用于「启动恢复时落到正在播放那行」这类不由用户点击发起的定位
+     */
+    locateSignal?: number;
 }
 
 /**
@@ -158,6 +163,7 @@ export function MediaList<T>({
     followCurrent = false,
     locateKey = null,
     scrollToTopSignal,
+    locateSignal,
 }: MediaListProps<T>) {
     const colors = useColors();
     const t = useT();
@@ -216,6 +222,20 @@ export function MediaList<T>({
         keyExtractor,
         targetKey: locateKey,
     });
+
+    // 定位信号：自增一次跳一次当前曲（列表数据未到时 locate 内部自己判空）
+    const lastLocateSignalRef = useRef(locateSignal);
+    const locateCurrentFn = locate.locate;
+    useEffect(() => {
+        if (
+            locateSignal === undefined ||
+            lastLocateSignalRef.current === locateSignal
+        ) {
+            return;
+        }
+        lastLocateSignalRef.current = locateSignal;
+        locateCurrentFn();
+    }, [locateSignal, locateCurrentFn]);
 
     // 回顶信号：长按标题 → 滚回顶部。只在值变化时触发，初值不滚
     const lastTopSignalRef = useRef(scrollToTopSignal);

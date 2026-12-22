@@ -7,14 +7,16 @@ import { AppBar } from '@/components/layout/AppBar';
 import { Screen } from '@/components/layout/Screen';
 import { showToast } from '@/components/overlay';
 import { ContentUnavailable } from '@/components/ui/ContentUnavailable';
+import { config, useConfig } from '@/core/config';
 import {
     LOCAL_PLAYLIST_TITLE_MAX_LENGTH,
     playlist,
     useLocalPlaylists,
     useStarredPlaylists,
 } from '@/core/playlist';
-import { layout, space } from '@/design';
+import { borderWidth, layout, space, useColors } from '@/design';
 import { isCompactHeight } from '@/hooks/useCompactHeight';
+import { useOrientation } from '@/hooks/useOrientation';
 import { useT } from '@/i18n';
 import { stash } from '@/infra/stash';
 import { mediaKey } from '@/utils/media';
@@ -27,6 +29,7 @@ import { HomeBottomInset } from './components/HomeBottomInset';
 import { HomeEntries } from './components/HomeEntries';
 import { PlaylistTabs, type PlaylistTab } from './components/PlaylistTabs';
 import { SearchEntry } from './components/SearchEntry';
+import { SplitPlaylistPane } from './components/SplitPlaylistPane';
 
 import type { LocalPlaylist, StarredPlaylist } from '@/core/playlist';
 
@@ -62,6 +65,13 @@ export default function HomeScreen() {
     const local = useLocalPlaylists();
     const starred = useStarredPlaylists();
     const { width, height } = useWindowDimensions();
+    const colors = useColors();
+    // 横屏分屏：手机 / 平板横放都走双栏（按历史定制版，手机横屏同样享分屏）
+    const isLandscape = useOrientation() === 'landscape';
+    const splitPlaylistId = useConfig('app.lastSplitSheetId') ?? 'favorite';
+    const playlistOnLeft = useConfig('app.splitPlaylistOnLeft') ?? true;
+    // 仅启动恢复时把歌单栏定位到正在播放那行；用户换歌单后不再抢滚动位置
+    const [autoLocate, setAutoLocate] = useState(true);
     // 只在真的过宽时才包一层：手机上恒等于原来的结构。
     // 矮窗（手机横屏）例外——那里宽度是唯一的余量，限宽换来的留白反而让入口网格多占一行
     const constrain =
@@ -75,8 +85,15 @@ export default function HomeScreen() {
                   kind: 'local' as const,
                   key: p.id,
                   item: p,
-                  onPress: () =>
-                      navigation.navigate('PlaylistDetail', { id: p.id }),
+                  // 横屏：点本地歌单是「让右边（或左边）歌单栏展示它」，不跳详情页
+                  onPress: () => {
+                      if (isLandscape) {
+                          config.set('app.lastSplitSheetId', p.id);
+                          setAutoLocate(false);
+                      } else {
+                          navigation.navigate('PlaylistDetail', { id: p.id });
+                      }
+                  },
               }))
             : starred.map(p => ({
                   kind: 'starred' as const,
@@ -132,13 +149,19 @@ export default function HomeScreen() {
         });
     }, [t]);
 
+    // 左右对调：只切 row-reverse，不交换子树——交换会让两棵列表整棵卸载重挂、丢滚动位置
+    const toggleSides = useCallback(() => {
+        config.set('app.splitPlaylistOnLeft', !playlistOnLeft);
+    }, [playlistOnLeft]);
+
     // EntryCards 自己限宽居中（网格要按限宽后的实测宽算列数），Tab 行在这里包
     const tabs = (
         <PlaylistTabs tab={tab} onTab={setTab} onCreate={createPlaylist} />
     );
 
-    return (
-        <Screen edges={[]}>
+    // 首页栏：导航栏 + 首页内容 + 播放栏（分屏时播放栏只占本栏宽度）
+    const homePane = (
+        <>
             <AppBar
                 leading={{
                     icon: 'menu',
@@ -150,6 +173,16 @@ export default function HomeScreen() {
                     <SearchEntry
                         onPress={() => navigation.navigate('SearchPage')}
                     />
+                }
+                actions={
+                    isLandscape
+                        ? [
+                              {
+                                  label: t('home.split.toggleSides'),
+                                  onPress: toggleSides,
+                              },
+                          ]
+                        : undefined
                 }
             />
             <View style={styles.list}>
@@ -182,6 +215,43 @@ export default function HomeScreen() {
                 />
             </View>
             <MusicBar />
+        </>
+    );
+
+    return (
+        <Screen edges={[]}>
+            {isLandscape ? (
+                <View
+                    style={[
+                        styles.splitRoot,
+                        // row-reverse 把先挂的首页栏放到右边，歌单栏在左；对调只翻方向
+                        playlistOnLeft
+                            ? styles.splitRowReverse
+                            : styles.splitRow,
+                    ]}
+                >
+                    <View style={styles.homePane}>{homePane}</View>
+                    <View
+                        style={[
+                            styles.splitPlaylistPane,
+                            {
+                                backgroundColor: colors.surface,
+                                borderColor: colors.border,
+                            },
+                            playlistOnLeft
+                                ? styles.boundaryOnRight
+                                : styles.boundaryOnLeft,
+                        ]}
+                    >
+                        <SplitPlaylistPane
+                            playlistId={splitPlaylistId}
+                            autoLocate={autoLocate}
+                        />
+                    </View>
+                </View>
+            ) : (
+                homePane
+            )}
         </Screen>
     );
 }
@@ -189,6 +259,29 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
     list: {
         flex: 1,
+    },
+    splitRoot: {
+        flex: 1,
+    },
+    splitRow: {
+        flexDirection: 'row',
+    },
+    splitRowReverse: {
+        flexDirection: 'row-reverse',
+    },
+    homePane: {
+        flex: 1,
+        minWidth: 0,
+    },
+    splitPlaylistPane: {
+        flex: 1,
+        minWidth: 0,
+    },
+    boundaryOnRight: {
+        borderRightWidth: borderWidth.hairline,
+    },
+    boundaryOnLeft: {
+        borderLeftWidth: borderWidth.hairline,
     },
     content: {
         paddingTop: space.md,
