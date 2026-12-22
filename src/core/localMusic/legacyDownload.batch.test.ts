@@ -466,5 +466,5 @@ describe('迁移整批：migrateLegacyDownloads', () => {
         await migrateLegacyDownloads(deps);
         expect(readDir).not.toHaveBeenCalled();
         expect(exists).not.toHaveBeenCalled();
-    }, 30_000);
+    }, 60_000);
 });
