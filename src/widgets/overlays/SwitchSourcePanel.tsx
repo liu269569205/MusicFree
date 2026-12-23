@@ -2,7 +2,8 @@
  * 换源面板：为某首歌从其他插件搜一个版本
  * 点结果行 = 试听（直接播放该结果，不改歌单）；尾部换源按钮 / 无歌单上下文 = 采用该结果
  * 带 playlistId（歌单详情、分栏歌单）时，采用 = 原地替换歌单里这首歌（保位置与加入时间）
- * 打开即按「歌名 歌手」自动搜一次（免空白态）；默认选中非原平台的来源，多源经 chip 行切换
+ * 打开即按**歌名**自动搜一次（免空白态）；不带歌手——各家对歌手的署名（合唱 / 译名 / 后缀）常与本仓不一致，
+ * 带上反而搜不到，歌名本身已足够定位；默认选中非原平台的来源，多源经 chip 行切换
  */
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
@@ -193,12 +194,8 @@ function SwitchSourcePanelView({
 
     // 支持音乐搜索的已启用插件（按用户排序）
     const sources = useSearchablePlugins('music');
-    const defaultQuery = [
-        firstNonBlank(target.title),
-        firstNonBlank(target.artist),
-    ]
-        .filter(Boolean)
-        .join(' ');
+    // 默认搜索词只取歌名：带歌手会把搜不到的歌挡在外面（署名差异），用户在输入框里仍可自己补歌手
+    const defaultQuery = firstNonBlank(target.title) ?? '';
 
     const [draftQuery, setDraftQuery] = useState(defaultQuery);
     // 打开即搜：默认词非空即首帧提交（免空白态）；空则留 idle
