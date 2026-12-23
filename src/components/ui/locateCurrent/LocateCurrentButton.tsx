@@ -1,9 +1,14 @@
 /**
  * 「定位到当前曲」浮标
  *
- * 位置：列表右下角，浮在列表自己的边界内——MusicBar 是列表的兄弟节点、接在其后，
- * 而浮标只在有当前曲时才可能出现（MusicBar 也正是无当前曲就不渲染），
- * 故浮标能出现的场合底部安全区必由 MusicBar 承接，bottom 量的是列表下缘、不会落进手势区。
+ * 位置：列表右下角，浮在列表自己的边界内。底部安全区**默认由 MusicBar 承接**：
+ * 它是列表的兄弟节点接在其后，而浮标只在有当前曲时才可能出现（MusicBar 也正是无当前曲就不渲染），
+ * bottom 量的是列表下缘、不会落进手势区。
+ *
+ * **但横屏分屏的歌单栏是例外**：左栏底下没有 MusicBar（它在右栏 / 首页那一侧），
+ * 左栏列表下缘直接落在屏幕底边，底栏（车机 dock、三键导航栏）比 space.lg 高多少就盖掉多少。
+ * 那种场合由调用方经 `bottomInset` 把 insets.bottom 传进来，浮标据此再上抬——
+ * 不能在这里自己读 insets：列表止于 MusicBar 上缘时安全区已被它吃掉，再加一次就白抬一截
  *
  * **水平方向刻意避开行尾的 ⋮**：每行「更多」按钮占最右一个 hitTarget（44dp），
  * 浮标若也贴右边缘就会盖住它，让那一行的 ⋮ 点不准——盖住「另一个按钮」比盖住行身
@@ -66,6 +71,7 @@ export function LocateCurrentButton({
     visible,
     onPress,
     rowGutter = 0,
+    bottomInset = 0,
 }: {
     visible: boolean;
     onPress: () => void;
@@ -75,6 +81,11 @@ export function LocateCurrentButton({
      * 浮标据此再往里收，才落在**行的**右缘而不是列表的右缘
      */
     rowGutter?: number;
+    /**
+     * 浮标底部垫高（dp）：列表下缘直接落在屏幕底边（下方没有 MusicBar 承接底部安全区）时
+     * 传 insets.bottom，否则浮标会整颗落在系统底栏里看不见。默认 0
+     */
+    bottomInset?: number;
 }) {
     const colors = useColors();
     const t = useT();
@@ -97,7 +108,7 @@ export function LocateCurrentButton({
 
     return (
         <Animated.View
-            style={[styles.root, animated]}
+            style={[styles.root, { bottom: space.lg + bottomInset }, animated]}
             /*
              * box-none 而非 auto：外层为了与行同宽是**满幅**的，若它自己也能当触摸目标，
              * 就会在列表底部横着吃掉一条 44dp 高的触摸带——滚动后 3s 内点不到最后一行。
@@ -135,12 +146,11 @@ export function LocateCurrentButton({
 }
 
 const styles = StyleSheet.create({
-    /** 外层只负责定位：绝对定位贴住列表下缘、满幅铺开，限宽交给中间层 */
+    /** 外层只负责定位：绝对定位贴住列表下缘、满幅铺开，限宽交给中间层（bottom 由 bottomInset 现算） */
     root: {
         position: 'absolute',
         left: 0,
         right: 0,
-        bottom: space.lg,
         zIndex: zIndex.sticky,
     },
     /** 浮标本体：贴列表右缘，再让开一个 ⋮ 的位置（行留白由 rightInset 叠加） */

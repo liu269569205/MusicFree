@@ -113,6 +113,14 @@ interface MediaListProps<T> {
      */
     locateKey?: string | null;
     /**
+     * 浮标底部垫高（dp）：列表下缘直接落在屏幕底边（下面没有 MusicBar 承接底部安全区）时
+     * 传 `insets.bottom`（横屏分屏的歌单栏就是这种），否则浮标会被系统底栏盖住
+     *
+     * 默认 0：列表止于 MusicBar 上缘的场合，底部安全区已由 MusicBar 的 paddingBottom 吃掉，
+     * 这里再垫一次只会让浮标白抬一截
+     */
+    locateBottomInset?: number;
+    /**
      * 回顶信号：数值变化时列表平滑滚回顶部（配合长按标题之类的入口）。
      * 只在变化时滚，初始值不触发
      */
@@ -162,6 +170,7 @@ export function MediaList<T>({
     locateCurrent = false,
     followCurrent = false,
     locateKey = null,
+    locateBottomInset = 0,
     scrollToTopSignal,
     locateSignal,
 }: MediaListProps<T>) {
@@ -325,6 +334,7 @@ export function MediaList<T>({
                 visible={locate.visible}
                 onPress={locate.locate}
                 rowGutter={rowGutter}
+                bottomInset={locateBottomInset}
             />
         </View>
     );

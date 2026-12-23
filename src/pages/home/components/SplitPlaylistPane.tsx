@@ -249,6 +249,9 @@ export function SplitPlaylistPane({
                     locateCurrent
                     followCurrent
                     locateKey={currentKey}
+                    // 本栏底下没有 MusicBar（它在首页那侧的栏里），列表下缘就在屏幕底边上：
+                    // 不垫 insets.bottom，浮标会整颗落进系统底栏（车机 dock / 三键导航栏）里看不见
+                    locateBottomInset={insets.bottom}
                     scrollToTopSignal={scrollTopSignal}
                     locateSignal={autoLocate ? locateSignal : undefined}
                     contentContainerStyle={{ paddingBottom: bottomPad }}
