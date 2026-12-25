@@ -23,6 +23,7 @@ import { isLocalPlatform } from '@/utils/media';
 
 import { assembleContainer } from '../container';
 
+import { installAutoDownload } from './autoDownload';
 import { subscribeCastNotices } from './castNotices';
 import { syncCustomNotificationButtons } from './customNotificationButtons';
 import { activateDeepLinkHandling, captureDeepLinks } from './deepLinkHandler';
@@ -139,6 +140,9 @@ export async function bootstrap(): Promise<void> {
     // 下载：初始化引擎 + 清上次进程残留的 `.part`
     // 放最后：它要扫盘，不该拖住前面那些用户能直接感知的初始化；内部恒 resolve
     await download.setup();
+    // 自动下载：开播的在线曲下载目录里没有同名文件就补下（放 download.setup 之后，
+    // 入队即能真正发起；订阅随进程存活）
+    installAutoDownload();
     // 0.x 旧下载迁成新版下载并入库：要用到已就绪的下载目录；不 await，纯后台
     migrateLegacyDownloads({
         localMusic,

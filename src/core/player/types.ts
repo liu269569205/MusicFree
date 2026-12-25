@@ -164,6 +164,12 @@ export interface IPlayer {
     isCurrent(ref: MediaRef): boolean;
     /** 当前曲快照（供晚订阅者取初值） */
     getCurrentMusic(): MusicItem | null;
+    /**
+     * 当前曲是否处于「来源试听」态：装槽时带了 skipLocalFiles（换源面板 / 搜索结果点播）
+     * 试听态只属于那一首——切到别的曲（含队列自动续播）即失效
+     * 自动下载据此跳过：试听不该把磁盘塞满
+     */
+    isPreviewing(): boolean;
     /** 当前播放进度快照（position / duration / buffered，单位秒） */
     getProgress(): Progress;
     /** 当前播放状态快照 */

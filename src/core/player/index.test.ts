@@ -596,3 +596,74 @@ describe('内嵌封面回填', () => {
         expect(storeMock.setCurrentMusic).not.toHaveBeenCalled();
     });
 });
+
+describe('来源试听态（isPreviewing）', () => {
+    const hooks = () => {
+        if (!mockSlotHooks) {
+            throw new Error('hooks 未捕获');
+        }
+        return mockSlotHooks as unknown as {
+            onCurrentChange: (item: MusicItem | null) => void;
+        };
+    };
+    const track = (id: string): MusicItem =>
+        ({ platform: 'other', id, title: `标题 ${id}` } as MusicItem);
+
+    it('初始不是试听态', () => {
+        const { player } = makePlayer();
+
+        expect(player.isPreviewing()).toBe(false);
+    });
+
+    it('play 带 skipLocalFiles → 试听态；同一首正常点播即清', async () => {
+        const { player } = makePlayer();
+        await player.setup();
+        const item = track('a');
+
+        await player.play(item, { skipLocalFiles: true });
+        hooks().onCurrentChange(item);
+        expect(player.isPreviewing()).toBe(true);
+
+        await player.play(item);
+        expect(player.isPreviewing()).toBe(false);
+    });
+
+    it('replaceQueueAndPlay 带 skipLocalFiles 同样算试听（搜索页点播）', async () => {
+        const { player } = makePlayer();
+        await player.setup();
+        const first = track('a');
+        const second = track('b');
+
+        await player.replaceQueueAndPlay(first, [first, second], {
+            skipLocalFiles: true,
+        });
+        hooks().onCurrentChange(first);
+
+        expect(player.isPreviewing()).toBe(true);
+    });
+
+    it('切到别的曲（队列自动续播）试听态失效', async () => {
+        const { player } = makePlayer();
+        await player.setup();
+        const first = track('a');
+        const second = track('b');
+        await player.play(first, { skipLocalFiles: true });
+        hooks().onCurrentChange(first);
+
+        hooks().onCurrentChange(second);
+
+        expect(player.isPreviewing()).toBe(false);
+    });
+
+    it('停止 / 清空当前曲后试听态失效', async () => {
+        const { player } = makePlayer();
+        await player.setup();
+        const item = track('a');
+        await player.play(item, { skipLocalFiles: true });
+        hooks().onCurrentChange(item);
+
+        hooks().onCurrentChange(null);
+
+        expect(player.isPreviewing()).toBe(false);
+    });
+});

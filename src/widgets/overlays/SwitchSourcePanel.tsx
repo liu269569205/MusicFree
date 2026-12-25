@@ -5,7 +5,7 @@
  * 打开即按**歌名**自动搜一次（免空白态）；不带歌手——各家对歌手的署名（合唱 / 译名 / 后缀）常与本仓不一致，
  * 带上反而搜不到，歌名本身已足够定位；默认选中非原平台的来源，多源经 chip 行切换
  */
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { Keyboard, StyleSheet, View, useWindowDimensions } from 'react-native';
 
@@ -20,12 +20,14 @@ import { ListItem } from '@/components/ui/ListItem';
 import { MediaList } from '@/components/ui/MediaList';
 import { Tag } from '@/components/ui/Tag';
 import { Text } from '@/components/ui/Text';
+import { download } from '@/core/download';
 import { player } from '@/core/player';
 import { playlist } from '@/core/playlist';
 import { pluginQueryKey, useSearchablePlugins } from '@/core/plugin';
 import { layout, space } from '@/design';
 import { useOrientation } from '@/hooks/useOrientation';
 import { useT } from '@/i18n';
+import { isFiniteNumber } from '@/utils/guards';
 import { isSameMediaRef, mediaKey } from '@/utils/media';
 import { firstNonBlank } from '@/utils/text';
 import { formatDuration } from '@/utils/time';
@@ -105,6 +107,8 @@ function useMusicSearch(plugin: Plugin | undefined, query: string) {
 
 interface SourceResultRowProps {
     item: MusicItem;
+    /** 该行结果的来源插件（搜出它的那个）：缺时长时向它要一次 getMusicInfo */
+    source: Plugin | undefined;
     /** 试听（播放该结果，不改歌单） */
     onPreview: (item: MusicItem) => void;
     /** 采用（给了 playlistId 时原地换源；否则等同试听） */
@@ -112,20 +116,56 @@ interface SourceResultRowProps {
     replacing?: boolean;
 }
 
+/**
+ * 结果行时长（秒）：多数插件的 search 不返回 duration，缺了就没得显示
+ * 缺则向该来源的 getMusicInfo 要一次（按插件 + 曲目缓存，同曲只问一次）；不支持 / 要不到就返回 null
+ * 行是列表惰性渲染的，只有真出现的行才发这次请求
+ */
+function useRowDuration(
+    item: MusicItem,
+    source: Plugin | undefined,
+): number | null {
+    const known =
+        isFiniteNumber(item.duration) && item.duration > 0
+            ? item.duration
+            : null;
+    const { data } = useQuery({
+        queryKey: pluginQueryKey(
+            source?.platform,
+            'musicInfo',
+            source?.hash,
+            mediaKey(item),
+        ),
+        enabled:
+            known === null &&
+            source != null &&
+            source.supportedMethods.has('getMusicInfo'),
+        staleTime: Infinity,
+        retry: false,
+        queryFn: () => source!.methods.getMusicInfo(item),
+    });
+    if (known !== null) {
+        return known;
+    }
+    const filled = data?.duration;
+    return isFiniteNumber(filled) && filled > 0 ? filled : null;
+}
+
 const SourceResultRow = memo(function SourceResultRowView({
     item,
+    source,
     onPreview,
     onReplace,
     replacing,
 }: SourceResultRowProps) {
     const t = useT();
     const title = firstNonBlank(item.title) ?? t('media.unknownTitle');
+    const duration = useRowDuration(item, source);
+    const durationText = duration !== null ? formatDuration(duration) : null;
+    // 时长单独摆在尾部（跟着换源按钮），不跟歌手 / 专辑挤同一行截断里
     const metaParts = [
         firstNonBlank(item.artist),
         firstNonBlank(item.album),
-        typeof item.duration === 'number' && item.duration > 0
-            ? formatDuration(item.duration)
-            : null,
     ].filter(Boolean) as string[];
     return (
         <ListItem
@@ -149,24 +189,37 @@ const SourceResultRow = memo(function SourceResultRowView({
                 ) : undefined
             }
             trailing={
-                onReplace ? (
-                    <IconButton
-                        icon="arrow-up-down"
-                        accessibilityLabel={t(
-                            'switchSourcePanel.a11y.replace',
-                            {
-                                title,
-                                platform: item.platform,
-                            },
-                        )}
-                        busy={replacing}
-                        onPress={() => onReplace(item)}
-                    />
+                durationText !== null || onReplace ? (
+                    <Box row align="center" gap="sm">
+                        {durationText !== null ? (
+                            <Text
+                                size="sm"
+                                color="textSecondary"
+                                numberOfLines={1}
+                            >
+                                {durationText}
+                            </Text>
+                        ) : null}
+                        {onReplace ? (
+                            <IconButton
+                                icon="arrow-up-down"
+                                accessibilityLabel={t(
+                                    'switchSourcePanel.a11y.replace',
+                                    {
+                                        title,
+                                        platform: item.platform,
+                                    },
+                                )}
+                                busy={replacing}
+                                onPress={() => onReplace(item)}
+                            />
+                        ) : null}
+                    </Box>
                 ) : undefined
             }
             onPress={() => onPreview(item)}
             accessibilityLabel={t('switchSourcePanel.a11y.result', {
-                fields: [title, ...metaParts, item.platform]
+                fields: [title, ...metaParts, durationText, item.platform]
                     .filter(Boolean)
                     .join('，'),
             })}
@@ -294,6 +347,9 @@ function SwitchSourcePanelView({
                     item,
                 );
                 if (result === 'replaced') {
+                    // 换源成功就立刻下新来源的文件，不等播放：换源后多数时候是要听新来源的这份；
+                    // 盘上已有同名旧文件时下载器按 Rename 并存，不覆盖（用户可自行删旧的）
+                    download.enqueue([item]);
                     showToast(
                         t('switchSourcePanel.replaceSuccess', {
                             platform: item.platform,
@@ -326,12 +382,13 @@ function SwitchSourcePanelView({
         ({ item }: { item: MusicItem }) => (
             <SourceResultRow
                 item={item}
+                source={activeSource}
                 onPreview={onPreview}
                 onReplace={playlistId ? onReplace : undefined}
                 replacing={mediaKey(item) === replacingKey}
             />
         ),
-        [onPreview, onReplace, playlistId, replacingKey],
+        [activeSource, onPreview, onReplace, playlistId, replacingKey],
     );
 
     const handleSelectSource = useCallback(

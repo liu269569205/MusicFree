@@ -88,6 +88,12 @@ export class Player implements IPlayer {
     #preferredQuality: QualityKey = FALLBACK_QUALITY;
     #playbackRate = 1;
     #currentMusic: MusicItem | null = null;
+    /**
+     * 来源试听的曲目身份（mediaKey，null = 当前曲不是试听）
+     * 只在装槽命令里置位、不持久化；当前曲一变到别的曲（含队列自动续播）即失效
+     * 只服务于 isPreviewing()：自动下载据此跳过来源试听
+     */
+    #previewKey: string | null = null;
     /** 最近一次进度位置（秒），用于保存 checkpoint */
     #lastPosition = 0;
     /** 上次实际落盘的位置（秒），作节流基准；区别于 #lastPosition（最近一次 tick 的位置） */
@@ -203,6 +209,8 @@ export class Player implements IPlayer {
                 this.#queue.append([item]);
                 this.#commitQueue();
             }
+            // 试听态随本次装槽定：同曲从别处正常点播也恢复自动下载
+            this.#previewKey = options?.skipLocalFiles ? mediaKey(item) : null;
             await this.#slots.play(item, options);
             return;
         }
@@ -257,6 +265,7 @@ export class Player implements IPlayer {
     ): Promise<void> {
         await this.setup();
         const canonical = this.#replaceQueueWith(item, queue);
+        this.#previewKey = options?.skipLocalFiles ? mediaKey(canonical) : null;
         await this.#slots.play(canonical, options);
     }
 
@@ -265,6 +274,8 @@ export class Player implements IPlayer {
     ): Promise<ControllerLoadResult> {
         await this.setup();
         const { item, queue, startPosition, isValid, isStillValid } = request;
+        // 车机点播不是来源试听：清掉可能残留的试听态
+        this.#previewKey = null;
         return this.#slots.loadForController({
             prepare: () => {
                 if (queue) {
@@ -478,6 +489,10 @@ export class Player implements IPlayer {
         return this.#currentMusic;
     }
 
+    isPreviewing(): boolean {
+        return this.#previewKey !== null;
+    }
+
     getProgress(): Progress {
         return readProgress();
     }
@@ -627,6 +642,13 @@ export class Player implements IPlayer {
 
     #handleCurrentChange = (item: MusicItem | null): void => {
         this.#currentMusic = item;
+        // 试听态只属于被点试听的那一首：切到别的曲（含队列自动续播）/ 停下就失效
+        if (this.#previewKey !== null) {
+            const key = item ? mediaKey(item) : null;
+            if (key !== this.#previewKey) {
+                this.#previewKey = null;
+            }
+        }
         this.#embeddedArtworkUri = null;
         this.#lastPosition = 0;
         publishCurrentMusic(item); // 进度镜像立即归零，否则切歌瞬间 UI 仍显示上一首位置，直到下个 onProgress
