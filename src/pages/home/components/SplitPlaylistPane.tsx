@@ -21,7 +21,7 @@ import { songFiles } from '@/core/songFiles';
 import { layout, space } from '@/design';
 import { useCompactHeight } from '@/hooks/useCompactHeight';
 import { useT } from '@/i18n';
-import { mediaKey } from '@/utils/media';
+import { isLocalPlatform, mediaKey } from '@/utils/media';
 import { useCurrentMusicKey } from '@/widgets/hooks/useCurrentMusicKey';
 import { MusicRow } from '@/widgets/MusicRow';
 import { showMusicItemOptionsPanel } from '@/widgets/overlays/MusicItemOptionsPanel';
@@ -120,27 +120,44 @@ export function SplitPlaylistPane({
     }, [autoLocate, phase, detail, currentKey]);
 
     const scrollToTop = useCallback(() => setScrollTopSignal(n => n + 1), []);
+    // 自动下载：本歌单栏里开始播放的每一首（点播与自动切到下一首同样算）都补入下载队列，
+    // 下载完成由容器通知文件索引重扫，角标随之出现。
+    // 只有这一处接了自动下载，搜索页等其它列表点播不受影响——故按「在这份歌单里」过滤：
+    // 从别处点播的歌即使此刻也在播，不归这里管
+    // 判据与角标同源（下载目录里已有同名音频就不再下，与播放解析的同名兜底一致）：
+    // 再下一份只会多出 `歌名 (1).mp3`，用户要的是「有文件就播本地，没有才补下」
+    const listRef = useRef<readonly MusicItem[]>([]);
+    listRef.current = detail?.musicList ?? [];
+    const autoDownload = useCallback((item: MusicItem | null) => {
+        if (!item || isLocalPlatform(item.platform)) {
+            return;
+        }
+        const key = mediaKey(item);
+        if (!listRef.current.some(it => mediaKey(it) === key)) {
+            return;
+        }
+        songFiles
+            .getMatchedFiles(item, false)
+            .then(files => {
+                if (files.length === 0) {
+                    download.enqueue([item]);
+                }
+            })
+            .catch(() => {
+                download.enqueue([item]);
+            });
+    }, []);
     const playFrom = useCallback(
         (item: MusicItem) => {
             const list = detail?.musicList ?? [];
             player.replaceQueueAndPlay(item, list).catch(() => {});
-            // 首页歌单列表点播即入队下载：下载完成由容器通知文件索引重扫，角标随之出现。
-            // 只有这一处接了自动下载，搜索页等其它列表点播不受影响。
-            // 下载目录里已经有这首歌的文件（含被改名 / 挪过、靠同名兜底播起来的）就不再下：
-            // 再下一份只会多出 `歌名 (1).mp3`，用户要的是「有文件就播本地，没有才补下」
-            songFiles
-                .getMatchedFiles(item, false)
-                .then(files => {
-                    if (files.length === 0) {
-                        download.enqueue([item]);
-                    }
-                })
-                .catch(() => {
-                    download.enqueue([item]);
-                });
+            // 点播当场也走一遍：重新点当前这首（比如上次下失败了）不触发切歌回调
+            autoDownload(item);
         },
-        [detail],
+        [autoDownload, detail],
     );
+    // 队列自己往前走（放完自动切下一首）不经过点播，故订阅当前曲变化补上
+    useEffect(() => player.subscribeCurrentMusic(autoDownload), [autoDownload]);
     const openMenu = useCallback(
         (item: MusicItem) => {
             showMusicItemOptionsPanel({

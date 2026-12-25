@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from '@dr.pogodin/react-native-fs';
+import { exists, mkdir, writeFile } from '@dr.pogodin/react-native-fs';
 
 import { downloadEngine } from '@/native/downloadEngine';
 
@@ -61,7 +61,11 @@ const mockPuts: ActiveDownloadRecord[] = [];
 /** 假已下载库：不隔离会经 @/infra/storage 拉进 MMKV（ESM，jest 不转译） */
 const mockShelf = new Map<
     string,
-    { mediaKey: string; file: { path: string } }
+    {
+        mediaKey: string;
+        item?: unknown;
+        file: { path: string; resolvedQuality?: string };
+    }
 >();
 jest.mock('./downloaded/store', () => ({
     openDownloadedStore: () => ({}),
@@ -452,6 +456,46 @@ describe('enqueue', () => {
         ]);
 
         expect(accepted).toBe(0);
+        expect(mockPuts).toHaveLength(0);
+    });
+
+    /**
+     * 库里有完成记录 ≠ 盘上还有那个文件：文件被文件管理器删了 / 换机只拷了库，
+     * 角标（按盘扫）是 0 而 enqueue（按库判）说「已拥有」——这首就永远不入队
+     */
+    it('已下载记录在、盘上文件却没了：核盘后照常补下', async () => {
+        const item = musicOf('demo', 'gone');
+        const key = JSON.stringify(['demo', 'gone']);
+        mockShelf.set(key, {
+            mediaKey: key,
+            item,
+            file: { path: '/dl/gone.mp3', resolvedQuality: 'standard' },
+        });
+        jest.mocked(exists).mockResolvedValueOnce(false);
+        const download = new Download(deps);
+
+        // 返回值仍是本次同步入队数：补下发生在核盘往返之后
+        expect(download.enqueue([item])).toBe(0);
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect(mockPuts).toHaveLength(1);
+        expect(mockPuts[0]?.mediaKey).toBe(key);
+        expect(mockPuts[0]?.state).toBe('pending');
+    });
+
+    it('记录在、文件也在：不重复入队', async () => {
+        const item = musicOf('demo', 'here');
+        const key = JSON.stringify(['demo', 'here']);
+        mockShelf.set(key, {
+            mediaKey: key,
+            item,
+            file: { path: '/dl/here.mp3', resolvedQuality: 'standard' },
+        });
+        const download = new Download(deps);
+
+        expect(download.enqueue([item])).toBe(0);
+        await new Promise(resolve => setTimeout(resolve, 0));
+
         expect(mockPuts).toHaveLength(0);
     });
 });

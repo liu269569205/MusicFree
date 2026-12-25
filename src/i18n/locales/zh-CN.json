@@ -164,6 +164,7 @@
         "download": {
             "addedToQueue": "已加入下载队列",
             "completed": "下载成功：{title}",
+            "failed": "下载失败：{title}（{reason}）",
             "alreadyDownloaded": "已下载",
             "inQueue": "已在下载队列中"
         },

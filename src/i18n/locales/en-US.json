@@ -165,6 +165,7 @@
         "download": {
             "addedToQueue": "Added to the download queue",
             "completed": "Downloaded: {title}",
+            "failed": "Download failed: {title} ({reason})",
             "alreadyDownloaded": "Already downloaded",
             "inQueue": "Already in the download queue"
         },

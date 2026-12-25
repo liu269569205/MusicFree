@@ -42,6 +42,7 @@ import {
 } from './downloadPath';
 import { CompletionCommitter } from './transfer/completion';
 import { KeyedLock } from './transfer/keyedLock';
+import { requeueIfOwnedFileMissing } from './transfer/ownedFile';
 import { DownloadRegistry } from './transfer/registry';
 import { Scheduler } from './transfer/scheduler';
 
@@ -120,6 +121,9 @@ export class Download implements IDownload {
             onCompleted: event => {
                 this.#completion.commit(event).catch(() => undefined);
             },
+            // 口径由容器定：失败回执只是提示（调度侧已兜住它抛的错）
+            onFailed: (record, failure) =>
+                deps.onDownloadFailed?.(record.item, failure),
         });
     }
 
@@ -162,6 +166,23 @@ export class Download implements IDownload {
                 owned &&
                 !isQualityBelow(owned.resolvedQuality, requestedQuality)
             ) {
+                // 记录在、文件可能早被外部删了：核盘后确实不在就当没拥有补下（见 transfer/ownedFile）
+                requeueIfOwnedFileMissing({
+                    path: owned.path,
+                    isQueued: () => this.#registry.get(key) !== undefined,
+                    enqueue: () => {
+                        const put = this.#registry.put({
+                            item,
+                            mediaKey: key,
+                            state: 'pending',
+                            requestedQuality,
+                            enqueuedAt: this.#nextEnqueuedAt(),
+                        });
+                        if (put) {
+                            this.#scheduler.pump();
+                        }
+                    },
+                });
                 continue;
             }
             const put = this.#registry.put({
@@ -555,6 +576,7 @@ export type {
 // 已下载库只导出 `DownloadedEntry`：入账契约那几个类型是模块内部的，
 // 开在这里会让外部拿到一个无从产生的结果类型
 export type { DownloadedEntry } from './downloaded/types';
+export type { DownloadFailureReason } from './transfer/failure';
 
 export type {
     ActiveDownloadFilter,

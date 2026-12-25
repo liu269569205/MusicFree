@@ -87,6 +87,16 @@ export class Scheduler {
     /** 传输完成后的归档动作，由 Download 注入（调度不关心归档细节） */
     readonly #onCompleted: (event: DownloadCompleteEvent) => void;
     /**
+     * 落成失败态后的提示（由 Download 注入；调度不关心提示措辞）
+     * 可选：单测只关心状态机时不必装
+     */
+    readonly #onFailed:
+        | ((
+              record: ActiveDownloadRecord,
+              failure: DownloadFailureReason,
+          ) => void)
+        | undefined;
+    /**
      * 原生仍持有的任务，按 taskId 索引
      * 只存内存：进程重启后由 `getActiveTasks()` 与 registry 对账重建
      */
@@ -128,12 +138,17 @@ export class Scheduler {
         plugins: IPluginManager;
         lock: KeyedLock;
         onCompleted: (event: DownloadCompleteEvent) => void;
+        onFailed?: (
+            record: ActiveDownloadRecord,
+            failure: DownloadFailureReason,
+        ) => void;
     }) {
         this.#registry = deps.registry;
         this.#config = deps.config;
         this.#plugins = deps.plugins;
         this.#lock = deps.lock;
         this.#onCompleted = deps.onCompleted;
+        this.#onFailed = deps.onFailed;
     }
 
     /** 订阅原生事件；只在启动时装一次 */
@@ -507,7 +522,19 @@ export class Scheduler {
     #markFailed(key: string, failure: DownloadFailureReason): void {
         const record = this.#registry.get(key);
         if (record) {
-            this.#registry.put({ ...record, state: 'failed', failure });
+            const failed: ActiveDownloadRecord = {
+                ...record,
+                state: 'failed',
+                failure,
+            };
+            // 只有落库成功才对外报：写不进就等于这次失败没被记下，报给用户反而对不上账
+            if (this.#registry.put(failed)) {
+                try {
+                    this.#onFailed?.(failed, failure);
+                } catch {
+                    // 提示回调只是提示：它抛错不该把失败态留在半路
+                }
+            }
         }
         clearDownloadProgress(key);
     }

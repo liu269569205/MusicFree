@@ -222,6 +222,8 @@ function makeDeps(overrides?: {
     plugins?: unknown[];
     downloaded?: boolean;
     downloadedQuality?: QualityKey;
+    /** 失败回执回调（验证调度侧落成失败态后确实把它转给了容器） */
+    onDownloadFailed?: DownloadDeps['onDownloadFailed'];
 }): DownloadDeps {
     const config = overrides?.config ?? {};
     const quality =
@@ -262,6 +264,9 @@ function makeDeps(overrides?: {
             subscribeFilesDeleted: () => () => undefined,
         } as unknown as ILocalMusic,
         mediaMeta: { setDownloadData: () => undefined },
+        ...(overrides?.onDownloadFailed
+            ? { onDownloadFailed: overrides.onDownloadFailed }
+            : {}),
     } as unknown as DownloadDeps;
 }
 
@@ -371,6 +376,39 @@ describe('入队', () => {
         expect(requeued?.enqueuedAt).toBeGreaterThan(failed!.enqueuedAt);
         // 收尾：让这一趟解析落地，免得留在途任务跨用例
         await flush();
+    });
+
+    it('落成失败态就回调 onDownloadFailed（自动下载失败得有回执，不能一声不响）', async () => {
+        const item = itemOf('1');
+        const onDownloadFailed = jest.fn();
+        const download = await started(
+            makeDeps({ plugin: undefined, onDownloadFailed }),
+        );
+
+        download.enqueue([item]);
+        await flush();
+
+        expect(onDownloadFailed).toHaveBeenCalledTimes(1);
+        expect(onDownloadFailed).toHaveBeenCalledWith(
+            item,
+            'sourceUnavailable',
+        );
+    });
+
+    it('失败回调抛错不影响失败态落库（回调只是提示）', async () => {
+        const download = await started(
+            makeDeps({
+                plugin: undefined,
+                onDownloadFailed: () => {
+                    throw new Error('toast blew up');
+                },
+            }),
+        );
+
+        download.enqueue([itemOf('1')]);
+        await flush();
+
+        expect(mockQueue.get(mediaKeyOf('1'))?.state).toBe('failed');
     });
 
     it('本插件解析不出源时，按「播放失败时尝试更换音源」设置跨插件解析', async () => {

@@ -142,6 +142,17 @@ export function assembleContainer(): void {
                 type: 'success',
             });
         },
+        // 失败回执：与完成对称——否则自动下载失败时界面一声不响，
+        // 用户只看到「没下载、也没角标」，分不清是被跳过还是下失败了
+        onDownloadFailed: (item, reason) => {
+            showToast(
+                t('feedback.download.failed', {
+                    title: item.title,
+                    reason: t(`downloadManager.failure.${reason}`),
+                }),
+                { type: 'error' },
+            );
+        },
     });
     provideDownload(download);
 

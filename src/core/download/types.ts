@@ -9,6 +9,7 @@
  * 同一个下载态，`IDownload` 是两侧对外的统一入口
  */
 import type { DownloadedEntry } from './downloaded/types';
+import type { DownloadFailureReason } from './transfer/failure';
 import type {
     ActiveDownloadRecord,
     ActiveDownloadState,
@@ -71,6 +72,16 @@ export interface DownloadDeps {
      * 这个只在结果非 null 时调——写库失败会留给回执重放，此刻不能对用户说已经下好了
      */
     readonly onDownloadCompleted?: (item: DeepReadonly<MusicItem>) => void;
+    /**
+     * 一首歌**落成失败态**后的回调（可选）：给用户失败回执，与 `onDownloadCompleted` 对称
+     * 自动下载（点播即入队）没有别的反馈面，不发这条的话失败就一声不响——
+     * 用户只会看到「没下载也没角标」，不知道是被跳过还是下失败了
+     * 失败态仍留在队列里等重试 / 删除，故回调只需提示、不承担状态处置
+     */
+    readonly onDownloadFailed?: (
+        item: DeepReadonly<MusicItem>,
+        reason: DownloadFailureReason,
+    ) => void;
 }
 
 /**
@@ -112,6 +123,8 @@ export interface IDownload {
      * 两种跳过，都不需要猜调用方意图：
      * - 已在队列里（重复点不叠加）
      * - 已有**不低于默认档**的文件——只升不降，绝不自动把更高音质换掉
+     *   （这一条会异步核一次盘：记录在、文件却已被外部删掉的，就当没拥有照常补下；
+     *   那次补下不计入本次返回值）
      *
      * 失败记录（`state: 'failed'`）不算「已在队列里」：那只是上一趟没成的留痕，
      * 再点一次就是重试（清失败原因、按当下设置重新排队），否则源站抽一次风就把歌永久钉死在失败上
