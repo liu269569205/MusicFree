@@ -119,6 +119,23 @@ export interface IPlayer {
         options?: PlayOptions,
     ): Promise<void>;
     /**
+     * 换源试听 / 播放：把队列里 fromRef 那一项原地换成 item（保位置）并播放 item；
+     * fromRef 不在队列时退回普通 play（item 不在队列则入队尾）。
+     * 返回是否原地替换成功（false = 退回了普通 play）
+     */
+    playReplacingSource(
+        fromRef: MediaRef,
+        item: MusicItem,
+        options?: PlayOptions,
+    ): Promise<boolean>;
+    /**
+     * 换源采用：原地替换队列里的 ref（保位置）
+     * · 换的正是当前曲 → 改播新来源（按此刻播放态决定继续出声或装入暂停）
+     * · 否则刷新预取的 next；ref 不在队列时什么都不做
+     * 返回是否命中队列项
+     */
+    replaceMusicInQueue(ref: MediaRef, item: MusicItem): Promise<boolean>;
+    /**
      * 外部控制器点播：按请求改队列并以暂停意图装入当前槽，是否出声由控制器随后决定
      * 改队列、装槽与起播定位在同一个串行事务里，执行前核对请求有效性，失效则都不动
      */

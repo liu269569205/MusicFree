@@ -257,6 +257,37 @@ export class PlayQueue {
     }
 
     /**
+     * 原地替换一项（换源）：把 ref 所在那一项换成 item，保下标与插入序（退出随机后仍按原名次还原）
+     * · ref 不在队列：不动，返 -1
+     * · item 已在队列其它位置：先摘掉那份，队列不留同曲两份
+     * 返回替换后 item 的下标（-1 = 未替换）
+     */
+    replaceItem(ref: MediaRef, item: MusicItem): number {
+        const at = this.#index.get(mediaKey(ref));
+        if (at === undefined) {
+            return -1;
+        }
+        const targetKey = mediaKey(item);
+        const existing = this.#index.get(targetKey);
+        if (existing === undefined || existing === at) {
+            const entry = this.#entries[at];
+            if (entry) {
+                entry.item = item;
+            }
+            this.#reindex();
+            return at;
+        }
+        this.#entries.splice(existing, 1);
+        const idx = existing < at ? at - 1 : at;
+        const entry = this.#entries[idx];
+        if (entry) {
+            entry.item = item;
+        }
+        this.#reindex();
+        return idx;
+    }
+
+    /**
      * 每个位置的曲目在原始顺序中的名次（0..size-1，与 items 同下标）
      * 持久化它即可跨会话保留原始顺序；恒等（0,1,2…）表示当前就是原始顺序
      */

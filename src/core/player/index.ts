@@ -269,6 +269,64 @@ export class Player implements IPlayer {
         await this.#slots.play(canonical, options);
     }
 
+    /**
+     * 换源试听 / 播放：把队列里 fromRef 那一项原地换成 item（保位置与原始名次）再播 item；
+     * fromRef 不在队列才退回普通 play 的入队语义（追加到队尾）
+     * 返回是否原地替换（false = 退回了普通 play，播完可能回绕到队首）
+     */
+    async playReplacingSource(
+        fromRef: MediaRef,
+        item: MusicItem,
+        options?: PlayOptions,
+    ): Promise<boolean> {
+        await this.setup();
+        const replaced = this.#queue.replaceItem(fromRef, item) >= 0;
+        if (replaced) {
+            this.#commitQueue();
+        } else if (!this.#queue.has(item)) {
+            this.#queue.append([item]);
+            this.#commitQueue();
+        }
+        this.#previewKey = options?.skipLocalFiles ? mediaKey(item) : null;
+        await this.#slots.play(item, options);
+        return replaced;
+    }
+
+    /**
+     * 换源采用：把队列里 ref 那一项原地换成 item（保位置与原始名次）
+     * 换的正是当前曲 → 按此刻播放态改播新来源（在播续播 / 其余留在暂停）；否则只刷新预取的 next
+     * ref 不在队列时什么都不做（别把别处歌单的队列搅了）
+     */
+    async replaceMusicInQueue(
+        ref: MediaRef,
+        item: MusicItem,
+    ): Promise<boolean> {
+        await this.setup();
+        if (mediaKey(ref) === mediaKey(item)) {
+            // 同一首（如试听过再用同一个结果）：队列里已经是它，不重播
+            return this.#queue.has(item);
+        }
+        const wasCurrent =
+            this.#currentMusic !== null &&
+            isSameMediaRef(this.#currentMusic, ref);
+        const at = this.#queue.replaceItem(ref, item);
+        if (at < 0) {
+            return false;
+        }
+        this.#commitQueue();
+        if (!wasCurrent) {
+            await this.#slots.refreshNext();
+            return true;
+        }
+        this.#previewKey = null;
+        if (isPlaybackActive(readPlaybackState())) {
+            await this.#slots.play(item);
+        } else {
+            await this.#slots.load(item);
+        }
+        return true;
+    }
+
     async loadForController(
         request: ControllerLoadRequest,
     ): Promise<ControllerLoadResult> {

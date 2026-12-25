@@ -11,7 +11,7 @@ jest.mock('@/native/audioEngine', () => ({
         clearCache: () => mockClearCache(),
         setMixWithOthers: (enabled: boolean) => mockSetMixWithOthers(enabled),
     },
-    isPlaybackActive: () => false,
+    isPlaybackActive: () => mockIsPlaybackActive,
     PlaybackState: { Idle: 'idle', Playing: 'playing', Paused: 'paused' },
 }));
 jest.mock('@/infra/timer', () => ({
@@ -32,6 +32,10 @@ const mockSlotSetup = jest.fn<Promise<void>, [_options?: unknown]>(
 const mockSlotPlay = jest.fn<Promise<void>, [unknown, unknown?]>(
     async () => undefined,
 );
+const mockSlotRefreshNext = jest.fn<Promise<void>, []>(async () => undefined);
+const mockSlotLoad = jest.fn<Promise<void>, [unknown]>(async () => undefined);
+/** 假引擎的「此刻是否在播」：replaceMusicInQueue 按它决定改播后出声还是留暂停 */
+let mockIsPlaybackActive = false;
 const mockGetCacheSize = jest.fn(async () => 0);
 const mockClearCache = jest.fn(async () => undefined);
 const mockSetMixWithOthers = jest.fn();
@@ -50,8 +54,9 @@ jest.mock('./slots', () => ({
         setup = (options?: unknown) => mockSlotSetup(options);
         play = (item: unknown, options?: unknown) =>
             mockSlotPlay(item, options);
+        refreshNext = mockSlotRefreshNext;
         setRate = jest.fn(async () => undefined);
-        load = jest.fn(async () => undefined);
+        load = (item: unknown) => mockSlotLoad(item);
         seekTo = jest.fn(async () => undefined);
         resume = jest.fn(async () => undefined);
         reloadCurrentWithPreferredQuality = mockReload;
@@ -163,6 +168,7 @@ beforeEach(() => {
     mockSlotSetup.mockImplementation(async () => undefined);
     mockGetCacheSize.mockResolvedValue(0);
     mockClearCache.mockResolvedValue(undefined);
+    mockIsPlaybackActive = false;
 });
 
 describe('单次播放来源', () => {
@@ -665,5 +671,144 @@ describe('来源试听态（isPreviewing）', () => {
         hooks().onCurrentChange(null);
 
         expect(player.isPreviewing()).toBe(false);
+    });
+});
+
+describe('换源保持队列位置', () => {
+    const hooks = () => {
+        if (!mockSlotHooks) {
+            throw new Error('hooks 未捕获');
+        }
+        return mockSlotHooks as unknown as {
+            onCurrentChange: (item: MusicItem | null) => void;
+        };
+    };
+    const song = (id: string, platform = 'p'): MusicItem =>
+        ({ platform, id, title: id } as MusicItem);
+
+    it('playReplacingSource：队列里的原曲原地换成新来源（保下标），下一首仍是歌单下一首', async () => {
+        const { player } = makePlayer();
+        await player.setup();
+        const a = song('a');
+        const old = song('b');
+        const c = song('c');
+        const next = song('b', 'other');
+        await player.replaceQueueAndPlay(old, [a, old, c]);
+        hooks().onCurrentChange(old);
+        mockSlotPlay.mockClear();
+
+        const replaced = await player.playReplacingSource(old, next, {
+            skipLocalFiles: true,
+        });
+        hooks().onCurrentChange(next);
+
+        expect(replaced).toBe(true);
+        expect(player.getQueue().map(i => `${i.platform}:${i.id}`)).toEqual([
+            'p:a',
+            'other:b',
+            'p:c',
+        ]);
+        expect(player.getCurrentIndex()).toBe(1);
+        expect(player.getQueue().at(-1)?.id).toBe('c');
+        expect(mockSlotPlay).toHaveBeenCalledWith(next, {
+            skipLocalFiles: true,
+        });
+        expect(player.isPreviewing()).toBe(true);
+    });
+
+    it('playReplacingSource：原曲不在队列 → 退回普通 play（追加到队尾）', async () => {
+        const { player } = makePlayer();
+        await player.setup();
+        const a = song('a');
+        const other = song('z');
+        await player.replaceQueueAndPlay(a, [a]);
+
+        const replaced = await player.playReplacingSource(
+            song('missing'),
+            other,
+        );
+
+        expect(replaced).toBe(false);
+        expect(player.getQueue().map(i => i.id)).toEqual(['a', 'z']);
+    });
+
+    it('replaceMusicInQueue：换的是在播的当前曲 → 队列原位替换并改播新来源', async () => {
+        const { player } = makePlayer();
+        await player.setup();
+        const a = song('a');
+        const old = song('b');
+        const c = song('c');
+        const next = song('b', 'other');
+        await player.replaceQueueAndPlay(old, [a, old, c]);
+        hooks().onCurrentChange(old);
+        mockIsPlaybackActive = true;
+        mockSlotPlay.mockClear();
+
+        const hit = await player.replaceMusicInQueue(old, next);
+
+        expect(hit).toBe(true);
+        expect(player.getQueue().map(i => `${i.platform}:${i.id}`)).toEqual([
+            'p:a',
+            'other:b',
+            'p:c',
+        ]);
+        expect(mockSlotPlay).toHaveBeenCalledWith(next, undefined);
+        expect(mockSlotLoad).not.toHaveBeenCalled();
+        expect(mockSlotRefreshNext).not.toHaveBeenCalled();
+    });
+
+    it('replaceMusicInQueue：当前曲暂停中 → 装入新来源但保持暂停', async () => {
+        const { player } = makePlayer();
+        await player.setup();
+        const old = song('b');
+        const next = song('b', 'other');
+        await player.replaceQueueAndPlay(old, [old]);
+        hooks().onCurrentChange(old);
+        mockIsPlaybackActive = false;
+        mockSlotPlay.mockClear();
+
+        await player.replaceMusicInQueue(old, next);
+
+        expect(mockSlotLoad).toHaveBeenCalledWith(next);
+        expect(mockSlotPlay).not.toHaveBeenCalled();
+    });
+
+    it('replaceMusicInQueue：换的不是当前曲 → 原地替换并刷新预取的 next', async () => {
+        const { player } = makePlayer();
+        await player.setup();
+        const current = song('a');
+        const old = song('b');
+        const next = song('b', 'other');
+        await player.replaceQueueAndPlay(current, [current, old]);
+        hooks().onCurrentChange(current);
+        mockSlotPlay.mockClear();
+        mockSlotRefreshNext.mockClear();
+
+        const hit = await player.replaceMusicInQueue(old, next);
+
+        expect(hit).toBe(true);
+        expect(player.getQueue().map(i => i.id)).toEqual(['a', 'b']);
+        expect(player.getQueue()[1]).toBe(next);
+        expect(mockSlotRefreshNext).toHaveBeenCalledTimes(1);
+        expect(mockSlotPlay).not.toHaveBeenCalled();
+    });
+
+    it('replaceMusicInQueue：ref 不在队列 → 不动队列', async () => {
+        const { player } = makePlayer();
+        await player.setup();
+        const current = song('a');
+        await player.play(current);
+        hooks().onCurrentChange(current);
+        mockSlotPlay.mockClear();
+
+        const hit = await player.replaceMusicInQueue(
+            song('missing'),
+            song('x'),
+        );
+
+        expect(hit).toBe(false);
+        expect(player.getQueue().map(i => i.id)).toEqual(['a']);
+        expect(mockSlotPlay).not.toHaveBeenCalled();
+        expect(mockSlotRefreshNext).not.toHaveBeenCalled();
     });
 });

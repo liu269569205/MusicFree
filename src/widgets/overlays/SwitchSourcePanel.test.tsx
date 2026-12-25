@@ -8,6 +8,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 import { showToast } from '@/components/overlay';
 import { download } from '@/core/download';
+import { player } from '@/core/player';
 import { playlist } from '@/core/playlist';
 
 import { showSwitchSourcePanel } from './SwitchSourcePanel';
@@ -53,7 +54,11 @@ jest.mock('@tanstack/react-query', () => ({
     useQuery: jest.fn(() => ({ data: undefined })),
 }));
 jest.mock('@/core/player', () => ({
-    player: { play: jest.fn(() => Promise.resolve()) },
+    player: {
+        play: jest.fn(() => Promise.resolve()),
+        playReplacingSource: jest.fn(() => Promise.resolve(true)),
+        replaceMusicInQueue: jest.fn(() => Promise.resolve(true)),
+    },
 }));
 jest.mock('@/core/playlist', () => ({
     playlist: { replaceMusicInLocalPlaylist: jest.fn() },
@@ -89,11 +94,19 @@ jest.mock('@/components/ui/ContentUnavailable', () => ({
 jest.mock('@/components/ui/IconButton', () => ({ IconButton: 'IconButton' }));
 jest.mock('@/components/ui/Input', () => ({ Input: 'Input' }));
 jest.mock('@/components/ui/ListItem', () => ({
-    // 把 trailing 摊出来：换源按钮在 trailing 里，字符串替身不会渲染它
-    ListItem: (props: { children?: unknown; trailing?: unknown }) =>
+    // 把 trailing 摊出来：换源按钮在 trailing 里，字符串替身不会渲染它；
+    // onPress 挂到可查找的替身上，供「点结果行 = 试听」用例按下
+    ListItem: (props: {
+        children?: unknown;
+        trailing?: unknown;
+        onPress?: unknown;
+    }) =>
         require('react').createElement(
             require('react').Fragment,
             null,
+            require('react').createElement('ListItemStub', {
+                onPress: props.onPress,
+            }),
             props.trailing ?? null,
             props.children ?? null,
         ),
@@ -127,18 +140,27 @@ type PanelComponent = React.ComponentType<{
     close: () => void;
 }>;
 
-async function renderPanel(): Promise<ReactTestRenderer> {
+async function renderPanel(
+    playlistId: string | null = 'p1',
+): Promise<ReactTestRenderer> {
     const Panel = showSwitchSourcePanel as unknown as PanelComponent;
     let renderer: ReactTestRenderer | undefined;
     await act(async () => {
         renderer = create(
-            <Panel
-                payload={{ item: target, playlistId: 'p1' }}
-                close={jest.fn()}
-            />,
+            <Panel payload={{ item: target, playlistId }} close={jest.fn()} />,
         );
     });
     return renderer!;
+}
+
+/** 点结果行（试听） */
+async function pressPreview(renderer: ReactTestRenderer): Promise<void> {
+    const row = renderer.root.findAllByType(
+        'ListItemStub' as unknown as React.ElementType,
+    )[0]!;
+    await act(async () => {
+        (row.props.onPress as () => void)();
+    });
 }
 
 /** 找到结果行尾的换源按钮并按下 */
@@ -171,6 +193,10 @@ describe('换源成功立刻下载', () => {
             result,
         );
         expect(download.enqueue).toHaveBeenCalledWith([result]);
+        expect(player.replaceMusicInQueue).toHaveBeenCalledWith(
+            { platform: target.platform, id: target.id },
+            result,
+        );
         expect(showToast).toHaveBeenCalledWith(
             expect.stringContaining('switchSourcePanel.replaceSuccess'),
             { type: 'success' },
@@ -186,6 +212,45 @@ describe('换源成功立刻下载', () => {
         await pressReplace(renderer);
 
         expect(download.enqueue).not.toHaveBeenCalled();
+    });
+});
+
+describe('换源保队列位置', () => {
+    it('试听结果 → 原地替换队列里的原曲（不追加到队尾）', async () => {
+        const renderer = await renderPanel();
+
+        await pressPreview(renderer);
+
+        expect(player.playReplacingSource).toHaveBeenCalledWith(
+            { platform: target.platform, id: target.id },
+            result,
+            { skipLocalFiles: true },
+        );
+    });
+
+    it('试听后再采用 → 队列里替换的是试听结果那一项（锚点跟着换）', async () => {
+        const renderer = await renderPanel();
+
+        await pressPreview(renderer);
+        await pressReplace(renderer);
+
+        expect(player.replaceMusicInQueue).toHaveBeenCalledWith(
+            { platform: result.platform, id: result.id },
+            result,
+        );
+    });
+
+    it('无歌单上下文：点结果行 = 原地替换播放（不动歌单）', async () => {
+        const renderer = await renderPanel(null);
+
+        await pressPreview(renderer);
+
+        expect(playlist.replaceMusicInLocalPlaylist).not.toHaveBeenCalled();
+        expect(player.playReplacingSource).toHaveBeenCalledWith(
+            { platform: target.platform, id: target.id },
+            result,
+            { skipLocalFiles: true },
+        );
     });
 });
 

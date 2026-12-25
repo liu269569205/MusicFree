@@ -1,7 +1,7 @@
 /**
  * 换源面板：为某首歌从其他插件搜一个版本
- * 点结果行 = 试听（直接播放该结果，不改歌单）；尾部换源按钮 / 无歌单上下文 = 采用该结果
- * 带 playlistId（歌单详情、分栏歌单）时，采用 = 原地替换歌单里这首歌（保位置与加入时间）
+ * 点结果行 = 试听（播放该结果、原地替换队列里原曲那一项，不改歌单）；尾部换源按钮 / 无歌单上下文 = 采用该结果
+ * 带 playlistId（歌单详情、分栏歌单）时，采用 = 原地替换歌单里这首歌（保位置与加入时间）并同步播放器队列
  * 打开即按**歌名**自动搜一次（免空白态）；不带歌手——各家对歌手的署名（合唱 / 译名 / 后缀）常与本仓不一致，
  * 带上反而搜不到，歌名本身已足够定位；默认选中非原平台的来源，多源经 chip 行切换
  */
@@ -21,7 +21,6 @@ import { MediaList } from '@/components/ui/MediaList';
 import { Tag } from '@/components/ui/Tag';
 import { Text } from '@/components/ui/Text';
 import { download } from '@/core/download';
-import { player } from '@/core/player';
 import { playlist } from '@/core/playlist';
 import { pluginQueryKey, useSearchablePlugins } from '@/core/plugin';
 import { layout, space } from '@/design';
@@ -31,6 +30,8 @@ import { isFiniteNumber } from '@/utils/guards';
 import { isSameMediaRef, mediaKey } from '@/utils/media';
 import { firstNonBlank } from '@/utils/text';
 import { formatDuration } from '@/utils/time';
+
+import { useSourceReplacement } from './sourceReplacement';
 
 import type { OverlayProps } from '@/components/overlay';
 import type { Plugin } from '@/core/plugin';
@@ -249,6 +250,8 @@ function SwitchSourcePanelView({
     const sources = useSearchablePlugins('music');
     // 默认搜索词只取歌名：带歌手会把搜不到的歌挡在外面（署名差异），用户在输入框里仍可自己补歌手
     const defaultQuery = firstNonBlank(target.title) ?? '';
+    // 试听 / 采用都原地替换队列里原曲那一项（保位置），连续换几个结果都落在同一格
+    const { previewReplacing, replaceInQueue } = useSourceReplacement(target);
 
     const [draftQuery, setDraftQuery] = useState(defaultQuery);
     // 打开即搜：默认词非空即首帧提交（免空白态）；空则留 idle
@@ -317,12 +320,12 @@ function SwitchSourcePanelView({
 
     const onPreview = useCallback(
         (item: MusicItem) => {
-            // 试听要听的是所选来源的音频：跳过本地同名文件优先（否则命中的是已下载的那份）
-            player.play(item, { skipLocalFiles: true }).catch(() => {
+            // 试听结果替换队列里原曲那一项（保位置）并跳过本地同名文件优先
+            previewReplacing(item).catch(() => {
                 showToast(t('switchSourcePanel.playFailed'), { type: 'error' });
             });
         },
-        [t],
+        [previewReplacing, t],
     );
 
     const onReplace = useCallback(
@@ -350,6 +353,9 @@ function SwitchSourcePanelView({
                     // 换源成功就立刻下新来源的文件，不等播放：换源后多数时候是要听新来源的这份；
                     // 盘上已有同名旧文件时下载器按 Rename 并存，不覆盖（用户可自行删旧的）
                     download.enqueue([item]);
+                    // 播放器队列同步换源（原地替换保位置）：不能只改歌单，队列还是旧源，
+                    // 播完会接着播旧源 / 回绕到歌单第一首
+                    replaceInQueue(item).catch(() => {});
                     showToast(
                         t('switchSourcePanel.replaceSuccess', {
                             platform: item.platform,
@@ -375,7 +381,7 @@ function SwitchSourcePanelView({
             }
             setReplacingKey(null);
         },
-        [busy, playlistId, target, t, close, onPreview],
+        [busy, playlistId, target, t, close, onPreview, replaceInQueue],
     );
 
     const renderRow = useCallback(
