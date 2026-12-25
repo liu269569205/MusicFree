@@ -184,6 +184,45 @@ describe('单次播放来源', () => {
         expect(player.getQueue()).toEqual([item]);
         expect(player.getQueue()[0]).not.toHaveProperty('preferredLocalPath');
     });
+
+    it('试听开关原样交给 slot，不进队列条目', async () => {
+        const item = {
+            platform: 'other',
+            id: 'song-2',
+            title: '标题',
+        } as MusicItem;
+        const { player } = makePlayer();
+
+        await player.play(item, { skipLocalFiles: true });
+
+        expect(mockSlotPlay).toHaveBeenCalledWith(item, {
+            skipLocalFiles: true,
+        });
+        expect(player.getQueue()[0]).not.toHaveProperty('skipLocalFiles');
+    });
+
+    it('replaceQueueAndPlay 也把试听开关交给 slot（搜索页替换队列点播）', async () => {
+        const first = {
+            platform: 'other',
+            id: 'song-3',
+            title: '标题 3',
+        } as MusicItem;
+        const second = {
+            platform: 'other',
+            id: 'song-4',
+            title: '标题 4',
+        } as MusicItem;
+        const { player } = makePlayer();
+
+        await player.replaceQueueAndPlay(first, [first, second], {
+            skipLocalFiles: true,
+        });
+
+        expect(mockSlotPlay).toHaveBeenCalledWith(first, {
+            skipLocalFiles: true,
+        });
+        expect(player.getQueue()).toEqual([first, second]);
+    });
 });
 
 describe('同时播放', () => {

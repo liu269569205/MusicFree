@@ -253,10 +253,11 @@ export class Player implements IPlayer {
     async replaceQueueAndPlay(
         item: MusicItem,
         queue: readonly MusicItem[],
+        options?: PlayOptions,
     ): Promise<void> {
         await this.setup();
         const canonical = this.#replaceQueueWith(item, queue);
-        await this.#slots.play(canonical);
+        await this.#slots.play(canonical, options);
     }
 
     async loadForController(

@@ -264,7 +264,8 @@ function SwitchSourcePanelView({
 
     const onPreview = useCallback(
         (item: MusicItem) => {
-            player.play(item).catch(() => {
+            // 试听要听的是所选来源的音频：跳过本地同名文件优先（否则命中的是已下载的那份）
+            player.play(item, { skipLocalFiles: true }).catch(() => {
                 showToast(t('switchSourcePanel.playFailed'), { type: 'error' });
             });
         },

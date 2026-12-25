@@ -60,12 +60,18 @@ export const SearchResults = memo(function SearchResultsView({
         // 仅 music 类型触发（renderItem 类型门控），此时 items 即 MusicItem[]
         // 换队列只用当前来源已加载的单曲，绝不混源；fire-and-forget，错误由 core/player onError 恢复
         const clickBehavior = config.get('basic.clickMusicInSearch');
+        // 点搜索结果要听的是这个来源的版本：跳过本地同名文件优先，免得直接播出磁盘上那份
+        const options = { skipLocalFiles: true };
         if (clickBehavior === 'playMusicAndReplace') {
             player
-                .replaceQueueAndPlay(item, itemsRef.current as MusicItem[])
+                .replaceQueueAndPlay(
+                    item,
+                    itemsRef.current as MusicItem[],
+                    options,
+                )
                 .catch(() => {});
         } else {
-            player.play(item).catch(() => {});
+            player.play(item, options).catch(() => {});
         }
     }, []);
 

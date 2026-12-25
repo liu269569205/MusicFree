@@ -45,6 +45,11 @@ export interface PlayerError {
 export interface PlayOptions {
     /** 优先尝试的本地文件裸路径；不可用时照常回退持久锚点与联网解析 */
     preferredLocalPath?: string;
+    /**
+     * 跳过本地文件优先（指定文件 / 下载锚点 / 同名兜底），强制走插件 / 联网解析
+     * 来源试听用（换源面板 / 搜索结果点播）：点的是某来源的结果，要听的是该来源的音频，而不是磁盘上同名的那份
+     */
+    skipLocalFiles?: boolean;
 }
 
 /** 外部控制器（车机等）的点播请求 */
@@ -107,10 +112,11 @@ export interface IPlayer {
     skipToNext(): Promise<void>;
     skipToPrevious(): Promise<void>;
     seekTo(seconds: number): Promise<void>;
-    /** 以整张列表替换队列并播放其中 item（列表点歌主入口） */
+    /** 以整张列表替换队列并播放其中 item（列表点歌主入口）；options 同 play，只作用于装入的这首 */
     replaceQueueAndPlay(
         item: MusicItem,
         queue: readonly MusicItem[],
+        options?: PlayOptions,
     ): Promise<void>;
     /**
      * 外部控制器点播：按请求改队列并以暂停意图装入当前槽，是否出声由控制器随后决定

@@ -218,6 +218,11 @@ export interface ResolveOptions {
     preferredLocalPath?: string;
     /** 本插件给的地址已确认播不了：跳过本插件 / 替代源与内嵌直链，只走相似歌兜底 */
     similarOnly?: boolean;
+    /**
+     * 跳过本地文件优先（指定文件 / 下载锚点 / 同名兜底），强制走插件 / 联网解析
+     * 来源试听用：点的是某来源的结果，要听的是该来源的音频，而不是磁盘上同名的那份；本地曲库的歌不受此开关影响
+     */
+    skipLocalFiles?: boolean;
 }
 
 /**
@@ -268,62 +273,20 @@ export class SourceResolver {
         const cacheKey = sourceCacheKey(item, quality);
         // 总预算在任何 I/O 之前起算：本地探测也是 I/O，不能白送它一段不计时的时间
         const deadline = Date.now() + RESOLVE_BUDGET_MS;
-        // 优先级：用户指定文件 > 本次显式偏好路径 > 下载锚点 > 扫描锚点；同路径只探测一次，保留已知音质
-        const preferredLocalPath = opts?.preferredLocalPath;
-        const anchored = this.#mediaMeta.getLocalFiles(item);
-        const overridePath = this.#songFiles?.getOverride(item) ?? null;
-        const ordered: { path: string; quality?: QualityKey }[] = [];
-        if (overridePath) {
-            ordered.push({ path: overridePath });
-        }
-        if (preferredLocalPath) {
-            ordered.push(
-                anchored.find(local => local.path === preferredLocalPath) ?? {
-                    path: preferredLocalPath,
-                    quality: undefined,
-                },
+        // 来源试听跳过本地优先（本地曲库自己的歌除外：它们的音源就是文件本身）
+        const skipLocal =
+            opts?.skipLocalFiles === true && !isLocalPlatform(item.platform);
+        if (!skipLocal) {
+            const local = await this.#resolveLocalFile(
+                item,
+                quality,
+                cacheKey,
+                opts?.preferredLocalPath,
+                deadline,
             );
-        }
-        ordered.push(...anchored);
-        const seenPaths = new Set<string>();
-        const localCandidates = ordered.filter(local => {
-            if (seenPaths.has(local.path)) {
-                return false;
+            if (local) {
+                return { ok: true, source: local };
             }
-            seenPaths.add(local.path);
-            return true;
-        });
-        for (const local of localCandidates) {
-            if (!(await fileExists(local.path, deadline - Date.now()))) {
-                continue;
-            }
-            // 本地文件恒 progressive；记进类型记忆表（覆盖旧的联网类型，如曾记 hls 后下载为本地）
-            this.#cache.rememberStreamType(cacheKey, StreamType.Progressive);
-            return {
-                ok: true,
-                source: {
-                    source: { url: localAnchorToUri(local.path) },
-                    streamType: StreamType.Progressive,
-                    // 本地文件的实际音质；扫描来的文件无音质档概念，此时回显请求档
-                    quality: local.quality ?? quality,
-                },
-            };
-        }
-        // 锚点文件全都不在了（用户在文件管理器里改了名 / 挪了位置）：按歌名在下载目录里找同名文件兜底，
-        // 命中即把这份文件记成这首歌的本地关联，下次解析直接命中
-        const sameNamePath = await this.#findSameNameLocalFile(item, deadline);
-        if (sameNamePath) {
-            this.#associateLocalFile(item, sameNamePath);
-            this.#cache.rememberStreamType(cacheKey, StreamType.Progressive);
-            return {
-                ok: true,
-                source: {
-                    source: { url: localAnchorToUri(sameNamePath) },
-                    streamType: StreamType.Progressive,
-                    // 同名兜底来的文件没有音质档概念，回显请求档
-                    quality,
-                },
-            };
         }
         // 往下每条路都要花流量——缓存里那条 URL 也一样，放它照样是联网串流
         if (await this.#blockedByCellular(item)) {
@@ -355,6 +318,69 @@ export class SourceResolver {
             return { ok: false, reason: 'cellularBlocked' };
         }
         return { ok: true, source: resolved };
+    }
+
+    /**
+     * 本地文件优先：指定文件 > 本次显式偏好路径 > 下载锚点 > 扫描锚点 → 同名兜底，命中即返可播音源
+     * 全都没命中返 null（落回联网解析）；命中时记住 progressive 类型（本地文件恒 progressive，覆盖旧的联网类型）
+     */
+    async #resolveLocalFile(
+        item: MusicItem,
+        quality: QualityKey,
+        cacheKey: string,
+        preferredLocalPath: string | undefined,
+        deadline: number,
+    ): Promise<ResolvedSource | null> {
+        // 优先级：用户指定文件 > 本次显式偏好路径 > 下载锚点 > 扫描锚点；同路径只探测一次，保留已知音质
+        const anchored = this.#mediaMeta.getLocalFiles(item);
+        const overridePath = this.#songFiles?.getOverride(item) ?? null;
+        const ordered: { path: string; quality?: QualityKey }[] = [];
+        if (overridePath) {
+            ordered.push({ path: overridePath });
+        }
+        if (preferredLocalPath) {
+            ordered.push(
+                anchored.find(local => local.path === preferredLocalPath) ?? {
+                    path: preferredLocalPath,
+                    quality: undefined,
+                },
+            );
+        }
+        ordered.push(...anchored);
+        const seenPaths = new Set<string>();
+        const localCandidates = ordered.filter(local => {
+            if (seenPaths.has(local.path)) {
+                return false;
+            }
+            seenPaths.add(local.path);
+            return true;
+        });
+        for (const local of localCandidates) {
+            if (!(await fileExists(local.path, deadline - Date.now()))) {
+                continue;
+            }
+            this.#cache.rememberStreamType(cacheKey, StreamType.Progressive);
+            return {
+                source: { url: localAnchorToUri(local.path) },
+                streamType: StreamType.Progressive,
+                // 本地文件的实际音质；扫描来的文件无音质档概念，此时回显请求档
+                quality: local.quality ?? quality,
+            };
+        }
+        // 锚点文件全都不在了（用户在文件管理器里改了名 / 挪了位置）：按歌名在下载目录里找同名文件兜底，
+        // 命中即把这份文件记成这首歌的本地关联，下次解析直接命中
+        const sameNamePath = await this.#findSameNameLocalFile(item, deadline);
+        if (!sameNamePath) {
+            return null;
+        }
+        this.#associateLocalFile(item, sameNamePath);
+        this.#cache.rememberStreamType(cacheKey, StreamType.Progressive);
+        return {
+            source: { url: localAnchorToUri(sameNamePath) },
+            streamType: StreamType.Progressive,
+            // 同名兜底来的文件没有音质档概念，回显请求档
+            quality,
+        };
     }
 
     /** 设置里是否开启了「播放失败时尝试更换音源」 */

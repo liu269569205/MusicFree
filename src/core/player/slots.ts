@@ -40,17 +40,23 @@ const MAX_ERROR_SKIP_DELAY_MS = 4000;
  */
 type Intent = 'playing' | 'paused' | 'stopped';
 
+/** 建槽时的运行时选项（只属于该 slot，不下发原生、不持久化） */
+interface SlotRuntime {
+    /** 本次 load occurrence 的首选文件；运行时态，不下发原生、不持久化 */
+    preferredLocalPath?: string;
+    /** 本源地址播放出错后的重发：只走相似歌兜底；运行时态，同 preferredLocalPath */
+    similarOnly?: boolean;
+    /** 跳过本地文件优先、强制走联网解析（来源试听）；运行时态，同 preferredLocalPath */
+    skipLocalFiles?: boolean;
+}
+
 /** 槽记账：load occurrence 号 + 瘦 AudioItem + 完整 MusicItem + 音质 */
-interface Slot {
+interface Slot extends SlotRuntime {
     slotId: number;
     cacheKey: string;
     audioItem: AudioItem;
     item: MusicItem;
     quality: QualityKey;
-    /** 本次 load occurrence 的首选文件；运行时态，不下发原生、不持久化 */
-    preferredLocalPath?: string;
-    /** 本源地址播放出错后的重发：只走相似歌兜底；运行时态，同 preferredLocalPath */
-    similarOnly?: boolean;
 }
 
 /** SlotController 回读 Player 态 + 上报状态的回调 */
@@ -158,11 +164,10 @@ export class SlotController {
     play(item: MusicItem, options?: PlayOptions): Promise<void> {
         return this.#reconcile(async () => {
             this.#onUserCommand();
-            await this.#setCurrent(
-                item,
-                'playing',
-                options?.preferredLocalPath,
-            );
+            await this.#setCurrent(item, 'playing', {
+                preferredLocalPath: options?.preferredLocalPath,
+                skipLocalFiles: options?.skipLocalFiles,
+            });
         });
     }
 
@@ -244,7 +249,7 @@ export class SlotController {
                 const rebuilt = this.#makeSlot(
                     this.#current.item,
                     this.#hooks.getPreferredQuality(),
-                    this.#current.preferredLocalPath,
+                    this.#current,
                 );
                 this.#current = rebuilt;
                 this.#next = this.#nextSlotFor(rebuilt.item);
@@ -363,11 +368,7 @@ export class SlotController {
                 return;
             }
             this.#onUserCommand();
-            const rebuilt = this.#makeSlot(
-                cur.item,
-                quality,
-                cur.preferredLocalPath,
-            );
+            const rebuilt = this.#makeSlot(cur.item, quality, cur);
             await this.#commitRebuild(rebuilt, this.#nextSlotFor(cur.item));
             if (resumePosition > 0) {
                 // 跳回原位置尽力而为：新音源已经下发成功，跳失败也不该把整次换档判为失败
@@ -429,6 +430,7 @@ export class SlotController {
                 allowSimilarFallback: true,
                 preferredLocalPath: match.slot.preferredLocalPath,
                 similarOnly: match.slot.similarOnly,
+                skipLocalFiles: match.slot.skipLocalFiles,
             },
         );
         if (this.#disposed) {
@@ -617,7 +619,7 @@ export class SlotController {
     async #setCurrent(
         item: MusicItem,
         intent: 'playing' | 'paused',
-        preferredLocalPath?: string,
+        runtime: SlotRuntime = {},
         keepNativeIntent = false,
     ): Promise<ControllerLoadResult> {
         if (!item.platform || !item.id) {
@@ -633,7 +635,7 @@ export class SlotController {
         const current = this.#makeSlot(
             item,
             this.#hooks.getPreferredQuality(),
-            preferredLocalPath,
+            runtime,
         );
         const next = this.#nextSlotFor(item);
         this.#current = current;
@@ -802,12 +804,11 @@ export class SlotController {
         if (this.#current !== slot || this.#intent === 'stopped') {
             return;
         }
-        const rebuilt = this.#makeSlot(
-            slot.item,
-            slot.quality,
-            slot.preferredLocalPath,
+        const rebuilt = this.#makeSlot(slot.item, slot.quality, {
+            preferredLocalPath: slot.preferredLocalPath,
             similarOnly,
-        );
+            skipLocalFiles: slot.skipLocalFiles,
+        });
         await this.#commitRebuild(rebuilt, this.#renewedNext());
     }
 
@@ -878,7 +879,7 @@ export class SlotController {
             return;
         }
         // 跳过去的那一首出不出声交原生沿用此刻意图：判断之后用户才暂停也不会被这次下发顶掉
-        await this.#setCurrent(target, 'playing', undefined, true);
+        await this.#setCurrent(target, 'playing', {}, true);
     }
 
     #autoSkipTarget(current: MusicItem): MusicItem | null {
@@ -961,8 +962,7 @@ export class SlotController {
                 const rebuilt = this.#makeSlot(
                     this.#current.item,
                     this.#current.quality,
-                    this.#current.preferredLocalPath,
-                    this.#current.similarOnly,
+                    this.#current,
                 );
                 await this.#commitRebuild(rebuilt, this.#renewedNext());
             } else if (which === 'next' && this.#next?.slotId === slotId) {
@@ -1044,8 +1044,7 @@ export class SlotController {
     #makeSlot(
         item: MusicItem,
         quality: QualityKey,
-        preferredLocalPath?: string,
-        similarOnly?: boolean,
+        runtime: SlotRuntime = {},
     ): Slot {
         const slotId = ++this.#slotSeq;
         const cacheKey = sourceCacheKey(item, quality);
@@ -1065,8 +1064,9 @@ export class SlotController {
             },
             item,
             quality,
-            preferredLocalPath,
-            similarOnly,
+            preferredLocalPath: runtime.preferredLocalPath,
+            similarOnly: runtime.similarOnly,
+            skipLocalFiles: runtime.skipLocalFiles,
         };
     }
 
